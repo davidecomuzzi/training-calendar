@@ -1,0 +1,65 @@
+# Training calendar
+
+Personal web dashboard to log and plan training and climbing sessions. Year overview in one viewport (one column per quarter, one block per month, Monday-first weeks), colour per activity (strength, endurance, climb). Click a day to show it in the side panel, where you log sessions or edit its plan; "Plan cycle" lays a repeating weekly pattern over the calendar. Single user, no backend. Brief in `docs/brief.md`.
+
+## Stack
+- Svelte 5 (runes) + Vite + TypeScript
+- Plain CSS with custom properties generated from `design/tokens.json`
+- Storage: `localStorage` key `training-calendar.v1` (`{ version: 3, days: { "YYYY-MM-DD": Session[] }, plans: { "YYYY-MM-DD": Plan[] }, library: Exercise[] }`). Sessions and plans can carry `exercises: ExerciseEntry[]` (sets, reps, weight in kg). Older files load as-is; files without a library get the starting library (half crimp, talon grip, roller lift).
+- Tests: Vitest
+- Hosting: none yet; `dist/` is a static site
+
+Reasons in `docs/decisions/`. Don't change the stack or add major dependencies without asking and writing a decision record.
+
+## iCloud
+The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Node and Vite hang on evicted files. Before installing into a fresh folder: `mkdir node_modules && xattr -w 'com.apple.fileprovider.ignore#P' 1 node_modules`. Never delete `node_modules` without recreating it this way.
+
+## Commands
+- Install: `npm install`
+- Dev: `npm run dev`
+- Build: `npm run build`
+- Type check: `npm run check`
+- Test: `npm test`
+- Regenerate token CSS: `npm run tokens`
+- Contrast check: `npm run contrast`
+
+## Structure
+- `src/lib/dates.ts`: UTC-based calendar math (ISO weeks, year layout). Tested in `dates.test.ts`.
+- `src/lib/activities.ts`: activity types and labels (plain module).
+- `src/lib/exercises.ts`: exercise types, entry copy helpers, sets/reps/kg parsing (plain module).
+- `src/lib/plan.ts`: pure cycle expansion (pattern + start + repeats to planned days). Tested in `plan.test.ts`; store behaviour in `store.test.ts`.
+- `src/lib/store.svelte.ts`: all data and every action (sessions and plans); each action saves. Components never touch localStorage.
+- `src/components/YearGrid.svelte`: year overview, keyboard navigation.
+- `src/components/DayPanel.svelte`: always-visible day detail side panel with mirrored Planned and Logged sections.
+- `src/components/SessionCard.svelte`: one card for both a plan and a logged session (marker, status, exercises; notes on logs).
+- `src/components/CycleDialog.svelte`: plan-a-cycle dialog.
+- `src/components/LibraryDialog.svelte`: exercise library with default sets, reps, kg.
+- `src/components/SelectionBar.svelte`: multi-day selection actions (selection state lives in `App.svelte`).
+- `src/components/ExerciseList.svelte`: sets × reps × kg editor used on logged sessions and plans.
+- `design/tokens.json` to `src/styles/tokens.css` via `scripts/build-tokens.mjs`.
+
+## Design rules
+- Design tokens only. No raw hex colours, spacing, font sizes or shadows in components. Missing value: propose a new token.
+- Components use semantic tokens, never primitives.
+- Plans and sessions have a `draft` flag: drafts are editable, dashed in the panel, and ignored by the year view, stats and "last session" prefill. `confirmPlan` / `confirmSession` clear it; `editPlan` / `editSession` set it again. `completePlan` starts a draft log from a plan.
+- Planned and logged are two faces of one thing: same card, same section layout, same add row. Only the marker (outline bar vs solid), status and actions differ. Keep them in step when changing either.
+- Activity colours carry the meaning; never rely on colour alone (accessible names, text labels).
+- New plans from the day panel use `addPlanFromLast` (copies the last logged session of that type); `addEntry` starts from the last logged values of the exercise. Cycles keep their pattern values.
+- Date rules: log only on today or earlier (`canLog`), plan only today or later (`canPlan`), both in `dates.ts`; the day panel and cycle dialog enforce them.
+- Done = solid fill, planned (not done) = a bar in the activity colour along the bottom of the cell. A plan counts as done if a session completes it via Done, or a session of the same type was logged that day.
+- Every interactive element has hover, focus-visible, pressed and disabled states.
+- Details in `docs/design-system.md`.
+
+## Accessibility
+- Native elements first (`<button>`, `<dialog>`, radio inputs).
+- Everything works with keyboard only; focus always visible.
+- Text 4.5:1, UI parts 3:1 (`npm run contrast`). Respect `prefers-reduced-motion`.
+
+## Privacy
+No third-party requests, analytics or cookies. System fonts. Data stays in the browser.
+
+## Conventions
+- Lowercase kebab-case files, PascalCase Svelte components.
+- Short imperative commit messages. Never commit secrets.
+- Changing the stored data shape: bump the version and migrate in `load()`.
+- Update `docs/open-questions.md` when a decision is deferred.

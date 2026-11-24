@@ -1,0 +1,500 @@
+// All app data and every action that changes it. Components never touch
+// localStorage directly; each action saves after it mutates.
+
+import { ACTIVITY_TYPES, orderTypes, type ActivityType } from './activities'
+import { copyEntries, entryFrom, type EntryPatch, type Exercise, type ExerciseEntry } from './exercises'
+import type { PlannedDay } from './plan'
+
+export { ACTIVITIES, ACTIVITY_LABEL, type ActivityType } from './activities'
+export type { Exercise, ExerciseEntry } from './exercises'
+
+/** Something that was done. */
+export interface Session {
+  id: string
+  type: ActivityType
+  notes: string
+  /** The plan this session completes, when logged with "Done". */
+  planId?: string
+  /** Not confirmed yet: editable, and not shown or counted in the year view. */
+  draft?: boolean
+  exercises?: ExerciseEntry[]
+}
+
+/** Something that is planned for a day. */
+export interface Plan {
+  id: string
+  type: ActivityType
+  note: string
+  /** Name of the cycle that created it, if any. */
+  cycle?: string
+  /** Day of the logged session its exercises were copied from. */
+  basedOn?: string
+  /** Not confirmed yet: editable, and not shown in the year view. */
+  draft?: boolean
+  exercises?: ExerciseEntry[]
+}
+
+export type ByDay<T> = Record<string, T[]>
+
+interface Data {
+  days: ByDay<Session>
+  plans: ByDay<Plan>
+  library: Exercise[]
+}
+
+const STORAGE_KEY = 'training-calendar.v1'
+const VERSION = 3
+
+/** Starting library, added once when upgrading from a version without one. */
+const SEED_LIBRARY: Omit<Exercise, 'id'>[] = [
+  { name: 'Half crimp lift', type: 'strength', sets: 3, reps: 5, weight: null },
+  { name: 'Talon grip lift', type: 'strength', sets: 3, reps: 5, weight: null },
+  { name: 'Roller lift', type: 'strength', sets: 3, reps: 5, weight: null },
+]
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return !!v && typeof v === 'object'
+}
+
+const isCount = (n: unknown, max: number) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= max
+const isWeight = (n: unknown) => n === null || (typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1000)
+
+function isExercise(x: unknown): x is Exercise {
+  return (
+    isObject(x) &&
+    typeof x.id === 'string' &&
+    typeof x.name === 'string' &&
+    typeof x.type === 'string' &&
+    ACTIVITY_TYPES.has(x.type) &&
+    isCount(x.sets, 99) &&
+    isCount(x.reps, 999) &&
+    isWeight(x.weight)
+  )
+}
+
+function isEntry(x: unknown): x is ExerciseEntry {
+  return (
+    isObject(x) &&
+    typeof x.id === 'string' &&
+    typeof x.exerciseId === 'string' &&
+    typeof x.name === 'string' &&
+    isCount(x.sets, 99) &&
+    isCount(x.reps, 999) &&
+    isWeight(x.weight)
+  )
+}
+
+/** Keeps valid exercise entries; drops the field when none are left. */
+function cleanEntries<T extends { exercises?: unknown }>(item: T): T {
+  if (item.exercises === undefined) return item
+  const list = Array.isArray(item.exercises) ? item.exercises.filter(isEntry) : []
+  if (list.length) item.exercises = list
+  else delete item.exercises
+  return item
+}
+
+function isSession(s: unknown): s is Session {
+  return (
+    isObject(s) &&
+    typeof s.id === 'string' &&
+    typeof s.type === 'string' &&
+    ACTIVITY_TYPES.has(s.type) &&
+    typeof s.notes === 'string' &&
+    (s.planId === undefined || typeof s.planId === 'string') &&
+    (s.draft === undefined || typeof s.draft === 'boolean')
+  )
+}
+
+function isPlan(p: unknown): p is Plan {
+  return (
+    isObject(p) &&
+    typeof p.id === 'string' &&
+    typeof p.type === 'string' &&
+    ACTIVITY_TYPES.has(p.type) &&
+    typeof p.note === 'string' &&
+    (p.cycle === undefined || typeof p.cycle === 'string') &&
+    (p.basedOn === undefined || (typeof p.basedOn === 'string' && ISO_DAY.test(p.basedOn))) &&
+    (p.draft === undefined || typeof p.draft === 'boolean')
+  )
+}
+
+function readByDay<T>(raw: unknown, valid: (x: unknown) => x is T): ByDay<T> {
+  const out: ByDay<T> = {}
+  if (!isObject(raw)) return out
+  for (const [iso, list] of Object.entries(raw)) {
+    if (!ISO_DAY.test(iso) || !Array.isArray(list)) continue
+    const items = list.filter(valid).map((x) => cleanEntries(x as T & { exercises?: unknown }))
+    if (items.length) out[iso] = items
+  }
+  return out
+}
+
+function seedLibrary(): Exercise[] {
+  return SEED_LIBRARY.map((x) => ({ ...x, id: crypto.randomUUID() }))
+}
+
+/**
+ * Reads saved data. Version 1 had no plans; versions 1 and 2 had no library,
+ * so they get the starting library. An empty library saved by version 3 stays empty.
+ */
+function load(): Data {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return { days: {}, plans: {}, library: seedLibrary() }
+    const parsed = JSON.parse(raw) as { version?: number; days?: unknown; plans?: unknown; library?: unknown }
+    const library = Array.isArray(parsed.library) ? parsed.library.filter(isExercise) : seedLibrary()
+    return { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library }
+  } catch {
+    return { days: {}, plans: {}, library: seedLibrary() }
+  }
+}
+
+export const log = $state<Data>(load())
+
+function save() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: VERSION, days: log.days, plans: log.plans, library: log.library }),
+    )
+  } catch (err) {
+    console.error('Could not save training log', err)
+  }
+}
+
+function push<T>(map: ByDay<T>, iso: string, item: T) {
+  if (map[iso]) map[iso].push(item)
+  else map[iso] = [item]
+}
+
+function drop<T extends { id: string }>(map: ByDay<T>, iso: string, id: string) {
+  const list = map[iso]
+  if (!list) return
+  const next = list.filter((x) => x.id !== id)
+  if (next.length) map[iso] = next
+  else delete map[iso]
+}
+
+// Logged sessions
+
+export function sessionsOn(iso: string): Session[] {
+  return log.days[iso] ?? []
+}
+
+/** Confirmed (non-draft) logged sessions on a day. */
+export function confirmedSessionsOn(iso: string): Session[] {
+  return sessionsOn(iso).filter((s) => !s.draft)
+}
+
+/** Distinct confirmed logged activity types on a day, in canonical order. */
+export function typesOn(iso: string): ActivityType[] {
+  return orderTypes(confirmedSessionsOn(iso).map((s) => s.type))
+}
+
+/** Confirms a draft log: it becomes a logged session shown in the year view. */
+export function confirmSession(iso: string, id: string) {
+  const s = log.days[iso]?.find((x) => x.id === id)
+  if (!s) return
+  delete s.draft
+  save()
+}
+
+/** Reopens a logged session for editing (it leaves the year view until confirmed again). */
+export function editSession(iso: string, id: string) {
+  const s = log.days[iso]?.find((x) => x.id === id)
+  if (!s) return
+  s.draft = true
+  save()
+}
+
+export function addSession(iso: string, type: ActivityType, extra: Partial<Omit<Session, 'id' | 'type'>> = {}): string {
+  const id = crypto.randomUUID()
+  push(log.days, iso, { id, type, notes: '', ...extra })
+  save()
+  return id
+}
+
+export function updateSession(iso: string, id: string, patch: Partial<Omit<Session, 'id'>>) {
+  const s = log.days[iso]?.find((x) => x.id === id)
+  if (!s) return
+  Object.assign(s, patch)
+  save()
+}
+
+export function removeSession(iso: string, id: string) {
+  drop(log.days, iso, id)
+  save()
+}
+
+// Plans
+
+export function plansOn(iso: string): Plan[] {
+  return log.plans[iso] ?? []
+}
+
+/**
+ * A plan counts as done when a session completes it explicitly, or when a
+ * session of the same type was logged that day without being tied to a plan.
+ */
+export function isPlanDone(iso: string, plan: Plan): boolean {
+  return confirmedSessionsOn(iso).some((s) => s.planId === plan.id || (!s.planId && s.type === plan.type))
+}
+
+/** Draft log started from this plan and not confirmed yet, if any. */
+export function draftLogFor(iso: string, plan: Plan): Session | undefined {
+  return sessionsOn(iso).find((s) => s.draft && s.planId === plan.id)
+}
+
+/** Confirmed planned activity types on a day that are not done yet. */
+export function openPlanTypes(iso: string): ActivityType[] {
+  return orderTypes(plansOn(iso).filter((p) => !p.draft && !isPlanDone(iso, p)).map((p) => p.type))
+}
+
+/** Confirms a draft plan: it becomes planned and shows in the year view. */
+export function confirmPlan(iso: string, id: string) {
+  const p = log.plans[iso]?.find((x) => x.id === id)
+  if (!p) return
+  delete p.draft
+  save()
+}
+
+/** Reopens a confirmed plan for editing (it leaves the year view until confirmed again). */
+export function editPlan(iso: string, id: string) {
+  const p = log.plans[iso]?.find((x) => x.id === id)
+  if (!p) return
+  p.draft = true
+  save()
+}
+
+export function addPlan(iso: string, type: ActivityType, note = ''): string {
+  const id = crypto.randomUUID()
+  push(log.plans, iso, { id, type, note })
+  save()
+  return id
+}
+
+/** Days with logged sessions, newest first, strictly before `iso`. */
+function loggedDaysBefore(iso: string): string[] {
+  return Object.keys(log.days)
+    .filter((d) => d < iso)
+    .sort()
+    .reverse()
+}
+
+/** Most recent logged session of `type` before `iso` that has exercises. */
+export function lastSessionBefore(iso: string, type: ActivityType): { iso: string; session: Session } | undefined {
+  for (const day of loggedDaysBefore(iso)) {
+    const list = log.days[day].filter((s) => !s.draft && s.type === type && s.exercises?.length)
+    if (list.length) return { iso: day, session: list[list.length - 1] }
+  }
+  return undefined
+}
+
+/** Most recent logged values for one exercise before `iso`. */
+export function lastEntryBefore(iso: string, exerciseId: string): { iso: string; entry: ExerciseEntry } | undefined {
+  for (const day of loggedDaysBefore(iso)) {
+    for (const s of [...log.days[day]].reverse()) {
+      if (s.draft) continue
+      const entry = s.exercises?.find((e) => e.exerciseId === exerciseId)
+      if (entry) return { iso: day, entry }
+    }
+  }
+  return undefined
+}
+
+/**
+ * Starts a draft plan prefilled with the exercises (sets, reps, kg) of the last
+ * logged session of the same type, so progression starts from what was done.
+ * It shows in the year view once confirmed with `confirmPlan`.
+ */
+export function addPlanFromLast(iso: string, type: ActivityType): string {
+  const id = crypto.randomUUID()
+  const plan: Plan = { id, type, note: '', draft: true }
+  const prev = lastSessionBefore(iso, type)
+  if (prev) {
+    plan.exercises = copyEntries(prev.session.exercises!)
+    plan.basedOn = prev.iso
+  }
+  push(log.plans, iso, plan)
+  save()
+  return id
+}
+
+export function updatePlan(iso: string, id: string, patch: Partial<Omit<Plan, 'id'>>) {
+  const p = log.plans[iso]?.find((x) => x.id === id)
+  if (!p) return
+  Object.assign(p, patch)
+  save()
+}
+
+export function removePlan(iso: string, id: string) {
+  drop(log.plans, iso, id)
+  save()
+}
+
+/**
+ * Starts logging a planned session: a draft log with the plan's type, note and
+ * exercises, to adjust to what was actually done and then confirm with
+ * `confirmSession`. Returns the new session id.
+ */
+export function completePlan(iso: string, planId: string): string | undefined {
+  const plan = plansOn(iso).find((p) => p.id === planId)
+  if (!plan) return undefined
+  const extra: Partial<Session> = { notes: plan.note, planId, draft: true }
+  if (plan.exercises?.length) extra.exercises = copyEntries(plan.exercises)
+  return addSession(iso, plan.type, extra)
+}
+
+/**
+ * Writes an expanded cycle into the plan. With `replace`, existing plans in
+ * [from, to] are cleared first; logged sessions are never touched.
+ */
+export function applyCycle(
+  days: PlannedDay[],
+  options: { from: string; to: string; replace: boolean; name?: string },
+) {
+  if (options.replace) {
+    for (const iso of Object.keys(log.plans)) {
+      if (iso >= options.from && iso <= options.to) delete log.plans[iso]
+    }
+  }
+  for (const day of days) {
+    for (const type of day.types) {
+      const plan: Plan = { id: crypto.randomUUID(), type, note: day.note }
+      if (options.name) plan.cycle = options.name
+      // Each exercise goes to the plan of its own activity type.
+      const mine = day.exercises.filter((e) => exerciseType(e) === type)
+      if (mine.length) plan.exercises = copyEntries(mine)
+      push(log.plans, day.iso, plan)
+    }
+  }
+  save()
+}
+
+/** Logged session counts per type within a year. */
+export function yearStats(year: number) {
+  const counts: Record<ActivityType, number> = { strength: 0, endurance: 0, climb: 0 }
+  const prefix = `${year}-`
+  for (const [iso, list] of Object.entries(log.days)) {
+    if (!iso.startsWith(prefix)) continue
+    for (const s of list) if (!s.draft) counts[s.type]++
+  }
+  return { counts }
+}
+
+// Exercise library
+
+export function exercisesFor(type: ActivityType): Exercise[] {
+  return log.library.filter((x) => x.type === type)
+}
+
+export function addExercise(type: ActivityType): string {
+  const id = crypto.randomUUID()
+  log.library.push({ id, name: '', type, sets: 3, reps: 5, weight: null })
+  save()
+  return id
+}
+
+export function updateExercise(id: string, patch: Partial<Omit<Exercise, 'id' | 'type'>>) {
+  const x = log.library.find((e) => e.id === id)
+  if (!x) return
+  Object.assign(x, patch)
+  save()
+}
+
+/** Removes from the library only; past entries keep their name snapshot. */
+export function removeExercise(id: string) {
+  log.library = log.library.filter((e) => e.id !== id)
+  save()
+}
+
+/** Activity type of an entry's library exercise, if it still exists. */
+export function exerciseType(entry: ExerciseEntry): ActivityType | undefined {
+  return log.library.find((x) => x.id === entry.exerciseId)?.type
+}
+
+/** Current library name, or the saved snapshot if the exercise was deleted. */
+export function entryName(entry: ExerciseEntry): string {
+  return log.library.find((x) => x.id === entry.exerciseId)?.name || entry.name || 'Exercise'
+}
+
+// Exercise entries on a logged session or a plan
+
+export type EntryOwner = { kind: 'session' | 'plan'; iso: string; id: string }
+
+function ownerOf(o: EntryOwner): Session | Plan | undefined {
+  const list: (Session | Plan)[] | undefined = o.kind === 'session' ? log.days[o.iso] : log.plans[o.iso]
+  return list?.find((x) => x.id === o.id)
+}
+
+export function entriesOf(o: EntryOwner): ExerciseEntry[] {
+  return ownerOf(o)?.exercises ?? []
+}
+
+/** Library exercise as an entry, using the last logged values before `iso` if any, else its defaults. */
+export function entryForDay(exerciseId: string, iso: string): ExerciseEntry | undefined {
+  const x = log.library.find((e) => e.id === exerciseId)
+  if (!x) return undefined
+  const prev = lastEntryBefore(iso, exerciseId)
+  return prev ? { ...prev.entry, id: crypto.randomUUID(), name: x.name } : entryFrom(x)
+}
+
+/** Adds a library exercise, prefilled from the last time it was logged (or its defaults). */
+export function addEntry(o: EntryOwner, exerciseId: string): string | undefined {
+  const owner = ownerOf(o)
+  const entry = entryForDay(exerciseId, o.iso)
+  if (!owner || !entry) return undefined
+  if (owner.exercises) owner.exercises.push(entry)
+  else owner.exercises = [entry]
+  save()
+  return entry.id
+}
+
+export function updateEntry(o: EntryOwner, entryId: string, patch: EntryPatch) {
+  const entry = ownerOf(o)?.exercises?.find((e) => e.id === entryId)
+  if (!entry) return
+  Object.assign(entry, patch)
+  save()
+}
+
+export function removeEntry(o: EntryOwner, entryId: string) {
+  const owner = ownerOf(o)
+  if (!owner?.exercises) return
+  owner.exercises = owner.exercises.filter((e) => e.id !== entryId)
+  if (!owner.exercises.length) delete owner.exercises
+  save()
+}
+
+// Bulk plan edits
+
+/** Number of planned sessions on the given days. */
+export function countPlans(days: Iterable<string>): number {
+  let n = 0
+  for (const iso of days) n += plansOn(iso).length
+  return n
+}
+
+/**
+ * Deletes every plan on the given days (logged sessions stay).
+ * Returns what was removed so it can be restored with `restorePlans`.
+ */
+export function removePlansOn(days: Iterable<string>): ByDay<Plan> {
+  const removed: ByDay<Plan> = {}
+  for (const iso of days) {
+    const list = log.plans[iso]
+    if (!list) continue
+    removed[iso] = $state.snapshot(list) as Plan[]
+    delete log.plans[iso]
+  }
+  save()
+  return removed
+}
+
+/** Puts plans back after `removePlansOn`, keeping any added since. */
+export function restorePlans(removed: ByDay<Plan>) {
+  for (const [iso, list] of Object.entries(removed)) {
+    log.plans[iso] = [...list, ...(log.plans[iso] ?? [])]
+  }
+  save()
+}
