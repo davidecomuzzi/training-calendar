@@ -4,14 +4,20 @@
   import { ACTIVITY_LABEL, type ActivityType } from '../lib/activities'
   import {
     addEntry,
+    addResult,
     entriesOf,
     entryName,
     exercisesFor,
     removeEntry,
+    removeResult,
+    resultsOf,
     updateEntry,
+    updateResult,
     type EntryOwner,
   } from '../lib/store.svelte'
+  import { GRIP_LABEL, measuresGrips } from '../lib/grips'
   import ExerciseList from './ExerciseList.svelte'
+  import GripResults from './GripResults.svelte'
   import Icon from './Icon.svelte'
 
   interface Action {
@@ -45,14 +51,19 @@
     /** Reopen a confirmed card for editing. */
     onedit?: () => void
     onremove: () => void
+    /** Shown inside the day panel's add box: no frame of its own, no remove (the box's Back drops it). */
+    embedded?: boolean
   }
 
-  let { owner, type, draft, solid, status, detail, notes, onnotes, primary, earlier, later, onedit, onremove }: Props = $props()
+  let { owner, type, draft, solid, status, detail, notes, onnotes, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
 
   const label = $derived(ACTIVITY_LABEL[type])
   const what = $derived(owner.kind === 'plan' ? 'planned' : 'logged')
   const entries = $derived(entriesOf(owner))
   const options = $derived(exercisesFor(type))
+  /** Finger strength assessment logs record a load per grip. */
+  const grips = $derived(owner.kind === 'session' && measuresGrips(type))
+  const results = $derived(grips ? resultsOf(owner.iso, owner.id) : [])
 
   function summary(sets: number, reps: number, weight: number | null): string {
     return `${sets} × ${reps}${weight !== null ? ` · ${weight} kg` : ''}`
@@ -62,6 +73,7 @@
 <article
   class="card"
   class:draft
+  class:embedded
   data-card={owner.id}
   style:--accent={`var(--color-${type})`}
   aria-label={`${label}, ${status || (draft ? 'not confirmed' : '')}`}
@@ -76,17 +88,28 @@
     {#if onedit}
       <button type="button" class="text-btn" onclick={onedit}>Edit</button>
     {/if}
-    <button
-      type="button"
-      class="icon-btn"
-      aria-label={draft ? `Discard ${label} draft` : `Remove ${what} ${label}`}
-      onclick={onremove}
-    >
-      <Icon name="trash" />
-    </button>
+    {#if !embedded}
+      <button
+        type="button"
+        class="icon-btn"
+        aria-label={draft ? `Discard ${label} draft` : `Remove ${what} ${label}`}
+        onclick={onremove}
+      >
+        <Icon name="trash" />
+      </button>
+    {/if}
   </header>
 
   {#if draft}
+    {#if grips}
+      <GripResults
+        {results}
+        before={owner.iso}
+        onadd={() => addResult(owner.iso, owner.id)}
+        onupdate={(id, patch) => updateResult(owner.iso, owner.id, id, patch)}
+        onremove={(id) => removeResult(owner.iso, owner.id, id)}
+      />
+    {/if}
     {#if options.length || entries.length}
       <ExerciseList
         {entries}
@@ -109,6 +132,16 @@
       ></textarea>
     {/if}
   {:else}
+    {#if results.length}
+      <ul class="summary">
+        {#each results as r (r.id)}
+          <li>
+            <span>{GRIP_LABEL[r.grip]}</span>
+            <span class="numbers">{r.kg !== null ? `${r.kg} kg` : '–'}</span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
     {#if entries.length}
       <ul class="summary">
         {#each entries as e (e.id)}
@@ -150,8 +183,8 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-2) var(--space-3) var(--space-3);
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-3) var(--space-4) var(--space-4);
     border: var(--space-px) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);
@@ -161,6 +194,13 @@
   .card.draft {
     border-style: dashed;
     border-color: var(--color-border-strong);
+  }
+
+  /* Inside the add box: the grey box is the frame. */
+  .card.embedded {
+    padding: 0 var(--space-1);
+    border: 0;
+    background: none;
   }
 
   .card-head {

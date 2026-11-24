@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { ACTIVITIES, ACTIVITY_LABEL, type ActivityType } from '../lib/activities'
+  /*
+   * Plan a training cycle: a start and a number of weeks, then a focus (finger
+   * strength or endurance). Once those are set, one week appears as a table of
+   * days by category; it repeats for every week of the cycle.
+   */
+  import { ACTIVITY_LABEL, CATEGORIES, orderTypes, type ActivityType } from '../lib/activities'
   import { fromISO, todayISO } from '../lib/dates'
-  import { copyEntries, type EntryPatch } from '../lib/exercises'
-  import { blankWeek, cycleEnd, expandCycle, nextMonday, type Pattern } from '../lib/plan'
+  import type { EntryPatch, ExerciseEntry } from '../lib/exercises'
+  import { cycleEnd, expandCycle, nextMonday, type Pattern } from '../lib/plan'
   import { applyCycle, entryForDay, exerciseType, exercisesFor } from '../lib/store.svelte'
   import ExerciseList from './ExerciseList.svelte'
   import Icon from './Icon.svelte'
@@ -17,18 +22,22 @@
   let { open, onclose, onapplied }: Props = $props()
 
   const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-  const MAX_WEEKS = 8
+  type Focus = Extract<ActivityType, 'strength' | 'endurance'>
+  const FOCUSES: Focus[] = ['strength', 'endurance']
+  const FOCUS_LABEL: Record<Focus, string> = { strength: 'Strength', endurance: 'Endurance' }
+  /** The table's columns: finger training (the focus type) and conditioning (its activities). */
+  type Column = 'finger' | 'conditioning'
+  const CONDITIONING = CATEGORIES.find((c) => c.id === 'conditioning')!.activities.map((a) => a.type)
   const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
   let dialog: HTMLDialogElement | undefined = $state()
-  let name = $state('')
+  /** No focus until the user picks one; the week table waits for it. */
+  let focus = $state<Focus | null>(null)
   const today = todayISO()
   let start = $state(nextMonday(today))
-  let weeks = $state(1)
-  let repeats = $state(4)
+  let weeks = $state(4)
   let replace = $state(true)
-  let pattern = $state<Pattern>([blankWeek()])
-  let tab = $state(0)
+  let rows = $state(WEEKDAYS.map(() => ({ finger: [] as ExerciseEntry[], conditioning: [] as ExerciseEntry[] })))
 
   $effect(() => {
     if (!dialog) return
@@ -36,76 +45,61 @@
     else if (!open && dialog.open) dialog.close()
   })
 
-  function setWeeks(n: number) {
-    weeks = n
-    while (pattern.length < n) pattern.push(blankWeek())
-    if (pattern.length > n) pattern.splice(n)
-    if (tab >= n) tab = n - 1
+  /** Library exercises each column offers in "+ Add exercise". */
+  const options = $derived({
+    finger: focus ? exercisesFor(focus) : [],
+    conditioning: CONDITIONING.flatMap((t) => exercisesFor(t)),
+  })
+
+  /** Switching focus drops finger exercises of the other type (they belong to a different plan type). */
+  function setFocus(f: Focus) {
+    focus = f
+    for (const r of rows) r.finger = r.finger.filter((e) => exerciseType(e) === f)
   }
 
-  function toggle(day: number, type: ActivityType) {
-    const d = pattern[tab][day]
-    if (d.types.includes(type)) {
-      d.types = d.types.filter((t) => t !== type)
-      // Turning an activity off drops its exercises from that day.
-      d.exercises = d.exercises.filter((e) => exerciseType(e) !== type)
-    } else {
-      d.types = [...d.types, type]
-    }
-  }
-
-  /** Library exercises for the activities switched on that day. */
-  function optionsFor(types: ActivityType[]) {
-    return types.flatMap((t) => exercisesFor(t))
-  }
-
-  function addExercise(day: number, exerciseId: string): string | undefined {
+  function addExercise(day: number, column: Column, exerciseId: string): string | undefined {
     // Start from the last logged values before the cycle starts, else library defaults.
     const entry = entryForDay(exerciseId, validStart ? start : today)
     if (!entry) return undefined
-    pattern[tab][day].exercises.push(entry)
+    rows[day][column].push(entry)
     return entry.id
   }
 
-  function updateExercise(day: number, entryId: string, patch: EntryPatch) {
-    const e = pattern[tab][day].exercises.find((x) => x.id === entryId)
+  function updateExercise(day: number, column: Column, entryId: string, patch: EntryPatch) {
+    const e = rows[day][column].find((x) => x.id === entryId)
     if (e) Object.assign(e, patch)
   }
 
-  function removeExercise(day: number, entryId: string) {
-    const d = pattern[tab][day]
-    d.exercises = d.exercises.filter((x) => x.id !== entryId)
+  function removeExercise(day: number, column: Column, entryId: string) {
+    rows[day][column] = rows[day][column].filter((x) => x.id !== entryId)
   }
 
-  function onTabKey(e: KeyboardEvent) {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-    if (!step || !(e.target instanceof HTMLElement) || e.target.getAttribute('role') !== 'tab') return
-    e.preventDefault()
-    tab = (tab + step + weeks) % weeks
-    dialog?.querySelector<HTMLButtonElement>(`#cycle-tab-${tab}`)?.focus()
-  }
-
-  function copyPrevious() {
-    if (tab === 0) return
-    pattern[tab] = pattern[tab - 1].map((d) => ({
-      types: [...d.types],
-      note: d.note,
-      exercises: copyEntries(d.exercises),
-    }))
-  }
+  /** One week: finger exercises make a plan of the focus type, each conditioning exercise one of its own type. */
+  const pattern = $derived<Pattern>([
+    rows.map((r) => {
+      const types: ActivityType[] = []
+      if (r.finger.length && focus) types.push(focus)
+      for (const e of r.conditioning) {
+        const t = exerciseType(e)
+        if (t) types.push(t)
+      }
+      return { types: orderTypes(types), note: '', exercises: [...r.finger, ...r.conditioning] }
+    }),
+  ])
 
   /** A cycle may start on any date, past ones included (e.g. a block already under way). */
   const validStart = $derived(/^\d{4}-\d{2}-\d{2}$/.test(start))
-  const safeRepeats = $derived(Math.min(52, Math.max(1, Math.floor(repeats) || 1)))
-  const days = $derived(validStart ? expandCycle(start, pattern, safeRepeats) : [])
-  const end = $derived(validStart ? cycleEnd(start, weeks, safeRepeats) : '')
+  const safeWeeks = $derived(Math.min(52, Math.max(1, Math.floor(weeks) || 1)))
+  /** Start, weeks and focus chosen: the week table can be filled in. */
+  const ready = $derived(validStart && weeks >= 1 && focus !== null)
+  const days = $derived(ready ? expandCycle(start, pattern, safeWeeks) : [])
+  const end = $derived(validStart ? cycleEnd(start, 1, safeWeeks) : '')
   const sessionCount = $derived(days.reduce((n, d) => n + d.types.length, 0))
-  const totalWeeks = $derived(weeks * safeRepeats)
 
   function apply(e: SubmitEvent) {
     e.preventDefault()
-    if (!validStart || sessionCount === 0) return
-    applyCycle(days, { from: start, to: end, replace, name: name.trim() || undefined })
+    if (!ready || !focus || sessionCount === 0) return
+    applyCycle(days, { from: start, to: end, replace, name: `${FOCUS_LABEL[focus]} cycle` })
     const first = days[0].iso
     dialog?.close()
     onapplied(first)
@@ -122,7 +116,7 @@
     <header class="head">
       <div>
         <h2 id="cycle-title">Plan a training cycle</h2>
-        <p class="sub">Set a weekly pattern, then repeat it from a start date.</p>
+        <p class="sub">Choose when it starts, how long it lasts and its focus; then set one week, repeated every week.</p>
       </div>
       <button type="button" class="icon-btn" aria-label="Close" onclick={() => dialog?.close()}>
         <Icon name="close" />
@@ -131,105 +125,84 @@
 
     <div class="body">
       <div class="fields">
-        <label class="field wide">
-          <span class="field-label">Name (optional)</span>
-          <input type="text" bind:value={name} placeholder="e.g. Winter base block" />
-        </label>
         <label class="field">
           <span class="field-label">Starts</span>
           <input type="date" bind:value={start} required />
         </label>
         <label class="field">
-          <span class="field-label">Pattern length</span>
-          <select value={weeks} onchange={(e) => setWeeks(Number(e.currentTarget.value))}>
-            {#each Array.from({ length: MAX_WEEKS }, (_, i) => i + 1) as n (n)}
-              <option value={n}>{n} {n === 1 ? 'week' : 'weeks'}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">Repeat</span>
+          <span class="field-label">Duration</span>
           <span class="with-unit">
-            <input type="number" min="1" max="52" bind:value={repeats} required />
-            <span class="unit">times</span>
+            <input type="number" min="1" max="52" bind:value={weeks} required />
+            <span class="unit">weeks</span>
           </span>
         </label>
       </div>
 
-      {#if weeks > 1}
-        <!-- svelte-ignore a11y_interactive_supports_focus -->
-        <div class="tabs" role="tablist" aria-label="Pattern weeks" tabindex="-1" onkeydown={onTabKey}>
-          {#each pattern as _, w (w)}
-            <button
-              type="button"
-              role="tab"
-              class="tab"
-              id={`cycle-tab-${w}`}
-              aria-selected={tab === w}
-              aria-controls="cycle-week"
-              tabindex={tab === w ? 0 : -1}
-              onclick={() => (tab = w)}
-            >
-              Week {w + 1}
-            </button>
+      <fieldset class="focus">
+        <legend class="field-label">Focus</legend>
+        <div class="focus-options">
+          {#each FOCUSES as f (f)}
+            <label class="focus-option" style:--accent={`var(--color-${f})`}>
+              <input type="radio" name="cycle-focus" value={f} checked={focus === f} onchange={() => setFocus(f)} />
+              <span class="marker small solid" aria-hidden="true"></span>
+              {FOCUS_LABEL[f]}
+            </label>
           {/each}
-          {#if tab > 0}
-            <button type="button" class="text-btn copy" onclick={copyPrevious}>Copy week {tab}</button>
-          {/if}
         </div>
-      {/if}
+      </fieldset>
 
-      <div class="week" id="cycle-week" role={weeks > 1 ? 'tabpanel' : undefined} aria-labelledby={weeks > 1 ? `cycle-tab-${tab}` : undefined}>
-        {#each WEEKDAYS as weekday, d (weekday)}
-          {@const day = pattern[tab][d]}
-          {@const options = optionsFor(day.types)}
-          <div class="day-row" class:rest={day.types.length === 0}>
-            <span class="weekday">{weekday}</span>
-            <div class="toggles" role="group" aria-label={`${weekday} activities`}>
-              {#each ACTIVITIES as a (a.type)}
-                <button
-                  type="button"
-                  class="toggle"
-                  style:--accent={`var(--color-${a.type})`}
-                  aria-pressed={day.types.includes(a.type)}
-                  aria-label={`${ACTIVITY_LABEL[a.type]} on ${weekday}`}
-                  title={a.label}
-                  onclick={() => toggle(d, a.type)}
-                >
-                  {a.short}
-                </button>
+      {#if ready && focus}
+      <table class="week">
+        <thead>
+          <tr>
+            <th scope="col"><span class="sr-only">Day</span></th>
+            <th scope="col">Finger training <span class="col-tag">· {FOCUS_LABEL[focus]}</span></th>
+            <th scope="col">Conditioning</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each WEEKDAYS as weekday, d (weekday)}
+            {@const row = rows[d]}
+            <tr class:rest={!row.finger.length && !row.conditioning.length}>
+              <th scope="row" class="weekday">{weekday}</th>
+              {#each [['finger', `finger training on ${weekday}`], ['conditioning', `conditioning on ${weekday}`]] as const as [column, context] (column)}
+                <td>
+                  {#if options[column].length || row[column].length}
+                    <ExerciseList
+                      entries={row[column]}
+                      options={options[column]}
+                      {context}
+                      before={validStart ? start : undefined}
+                      onadd={(x) => addExercise(d, column, x)}
+                      onupdate={(id, patch) => updateExercise(d, column, id, patch)}
+                      onremove={(id) => removeExercise(d, column, id)}
+                    />
+                  {:else}
+                    <p class="empty">
+                      No {column === 'finger' ? ACTIVITY_LABEL[focus].toLowerCase() : 'conditioning'} exercises yet. Add them in the Exercise library.
+                    </p>
+                  {/if}
+                </td>
               {/each}
-            </div>
-            {#if options.length || day.exercises.length}
-              <div class="day-exercises">
-                <ExerciseList
-                  entries={day.exercises}
-                  {options}
-                  context={`on ${weekday}`}
-                  before={validStart ? start : undefined}
-                  onadd={(x) => addExercise(d, x)}
-                  onupdate={(id, patch) => updateExercise(d, id, patch)}
-                  onremove={(id) => removeExercise(d, id)}
-                />
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      {/if}
     </div>
 
     <footer class="foot">
       <div class="summary" aria-live="polite">
-        {#if validStart}
+        {#if ready}
           <p class="summary-main">
             {dateFmt.format(fromISO(start))} – {dateFmt.format(fromISO(end))}
           </p>
           <p class="summary-sub">
-            {totalWeeks} {totalWeeks === 1 ? 'week' : 'weeks'} · {sessionCount}
+            {safeWeeks} {safeWeeks === 1 ? 'week' : 'weeks'} · {sessionCount}
             {sessionCount === 1 ? 'session' : 'sessions'}
           </p>
         {:else}
-          <p class="summary-sub">Pick a start date.</p>
+          <p class="summary-sub">{validStart && weeks >= 1 ? 'Pick a focus to set up the week.' : 'Pick a start date and a duration.'}</p>
         {/if}
       </div>
       <label class="check">
@@ -238,7 +211,7 @@
       </label>
       <div class="actions">
         <button type="button" class="btn" onclick={() => dialog?.close()}>Cancel</button>
-        <button type="submit" class="btn btn-primary" disabled={!validStart || sessionCount === 0}>Add to calendar</button>
+        <button type="submit" class="btn btn-primary" disabled={!ready || sessionCount === 0}>Add to calendar</button>
       </div>
     </footer>
   </form>
@@ -246,7 +219,7 @@
 
 <style>
   .cycle {
-    width: min(var(--size-dialog), calc(100vw - 2 * var(--space-4)));
+    width: min(var(--size-dialog-wide), calc(100vw - 2 * var(--space-4)));
     max-width: none;
     max-height: calc(100dvh - 2 * var(--space-6));
     padding: 0;
@@ -316,7 +289,7 @@
 
   .fields {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: var(--space-3);
   }
 
@@ -324,10 +297,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-  }
-
-  .field.wide {
-    grid-column: 1 / -1;
   }
 
   .field-label {
@@ -338,10 +307,8 @@
     color: var(--color-text-muted);
   }
 
-  input[type='text'],
   input[type='date'],
-  input[type='number'],
-  select {
+  input[type='number'] {
     height: var(--size-control);
     width: 100%;
     padding: 0 var(--space-3);
@@ -357,13 +324,11 @@
     color: var(--color-text-muted);
   }
 
-  input:hover:not(:disabled),
-  select:hover {
+  input:hover:not(:disabled) {
     border-color: var(--color-text-muted);
   }
 
-  input:focus-visible,
-  select:focus-visible {
+  input:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: var(--space-0-5);
   }
@@ -379,123 +344,122 @@
     color: var(--color-text-muted);
   }
 
-  .tabs {
+  /* Focus: two pill radios, Strength or Endurance. */
+  .focus {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-1);
+    flex-direction: column;
+    gap: var(--space-1-5);
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
 
-  .tab {
-    height: var(--size-control-sm);
-    padding-inline: var(--space-3);
-    border: var(--space-px) solid var(--color-border);
+  .focus legend {
+    padding: 0;
+    margin-bottom: var(--space-1-5);
+  }
+
+  .focus-options {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .focus-option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    height: var(--size-control);
+    padding-inline: var(--space-3) var(--space-4);
+    border: var(--space-px) solid var(--color-border-strong);
     border-radius: var(--radius-full);
-    background: var(--color-control);
-    color: var(--color-text);
-    font: inherit;
+    background: var(--color-surface);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     cursor: pointer;
   }
 
-  .tab:hover {
+  .focus-option:hover {
     background: var(--color-control-hover);
   }
 
-  .tab:active {
+  .focus-option:active {
     background: var(--color-control-pressed);
   }
 
-  .tab[aria-selected='true'] {
+  .focus-option:has(input:checked) {
     border-color: var(--color-primary);
-    background: var(--color-primary);
-    color: var(--color-on-primary);
+    box-shadow: inset 0 0 0 var(--space-px) var(--color-primary);
     font-weight: var(--weight-semibold);
   }
 
-  .tab:focus-visible {
+  .focus-option:has(input:focus-visible) {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: var(--space-0-5);
   }
 
-  .copy {
-    margin-inline-start: auto;
+  .focus-option input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
   }
 
+  /* The week: days down the side, Finger training and Conditioning across. */
   .week {
-    display: flex;
-    flex-direction: column;
+    width: 100%;
     border: var(--space-px) solid var(--color-border);
     border-radius: var(--radius-lg);
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: fixed;
   }
 
-  .day-row {
-    display: grid;
-    grid-template-columns: var(--size-weekday-col) 1fr;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
+  .week th,
+  .week td {
+    padding: var(--space-3);
+    text-align: start;
+    vertical-align: top;
   }
 
-  .day-exercises {
-    grid-column: 2 / -1;
-    max-width: var(--size-drawer);
+  .week thead th {
+    padding-block: var(--space-2);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+    border-bottom: var(--space-px) solid var(--color-border);
   }
 
-  .day-row + .day-row {
+  .week thead th:first-child {
+    width: var(--size-weekday-col);
+  }
+
+  .col-tag {
+    font-weight: var(--weight-medium);
+  }
+
+  .week tbody tr + tr > * {
     border-top: var(--space-px) solid var(--color-border);
   }
 
+  .week td + td {
+    border-inline-start: var(--space-px) solid var(--color-border);
+  }
+
   .weekday {
+    padding-top: calc(var(--space-3) + var(--space-1));
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
   }
 
-  .day-row.rest .weekday {
+  tr.rest .weekday {
     color: var(--color-text-muted);
   }
 
-  .toggles {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-  }
-
-  /* Short word labels (Str, End, Cond...); full name in the accessible name and tooltip. */
-  .toggle {
-    display: grid;
-    place-items: center;
-    min-width: var(--size-control);
-    height: var(--size-control);
-    padding: 0 var(--space-2);
-    border: var(--size-plan-bar) solid var(--accent);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-    cursor: pointer;
-    transition: background-color var(--dur-fast) var(--ease-standard);
-  }
-
-  .toggle:hover {
-    background: var(--color-control-hover);
-  }
-
-  .toggle:active {
-    background: var(--color-control-pressed);
-  }
-
-  .toggle[aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--color-on-activity);
-  }
-
-  .toggle:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: var(--space-0-5);
+  .empty {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
   }
 
   .foot {
@@ -550,12 +514,6 @@
   @media (max-width: 36rem) {
     .fields {
       grid-template-columns: 1fr;
-    }
-    .day-row {
-      grid-template-columns: 1fr auto;
-    }
-    .day-exercises {
-      grid-column: 1 / -1;
     }
   }
 </style>

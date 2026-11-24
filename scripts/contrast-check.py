@@ -8,7 +8,7 @@ import json
 import re
 import sys
 
-ACTIVITY_TOKENS = ["strength", "endurance", "conditioning", "climb-outdoor", "climb-indoor", "boulder-indoor"]
+ACTIVITY_TOKENS = ["strength", "endurance", "pull-ups", "biceps-curls", "wrist-twists", "climb-outdoor", "climb-indoor", "boulder-indoor", "boulder-outdoor", "assess-strength", "assess-endurance", "assess-pull-ups", "assess-biceps-curls"]
 
 PAIRS = [
     # (foreground, background, minimum ratio, label)

@@ -133,7 +133,7 @@
   .exercises {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1-5);
+    gap: var(--space-2);
   }
 
   .head,
@@ -155,7 +155,7 @@
   ul {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--space-2);
     margin: 0;
     padding: 0;
     list-style: none;

@@ -31,6 +31,14 @@ import {
   type Plan,
   movePlan,
   shiftPlan,
+  bulkLog,
+  bulkPlan,
+  removeAdded,
+  addResult,
+  lastResultBefore,
+  removeResult,
+  resultsOf,
+  updateResult,
 } from './store.svelte'
 
 // No localStorage in the test runner: the store starts empty with the seed library.
@@ -234,5 +242,54 @@ describe('moving a plan', () => {
     expect(plansOn('2029-07-02')[0].id).toBe(id)
     expect(shiftPlan('2029-07-03', id, 1)).toBeUndefined()
     expect(movePlan('2029-07-02', '2029-07-02', id)).toBe(false)
+  })
+})
+
+describe('finger strength assessment', () => {
+  it('starts with a grip row and records a load per grip', () => {
+    const iso = '2029-09-03'
+    const id = addSession(iso, 'assess-strength', { draft: true })
+    const [first] = resultsOf(iso, id)
+    expect(first.grip).toBe('half-crimp-lift')
+    expect(first.kg).toBeNull()
+
+    updateResult(iso, id, first.id, { kg: 42.5 })
+    const second = addResult(iso, id)!
+    expect(resultsOf(iso, id).find((r) => r.id === second)?.grip).toBe('talon-grip-lift')
+    removeResult(iso, id, second)
+    expect(resultsOf(iso, id)).toHaveLength(1)
+
+    // Drafts do not count as the last value; confirmed logs do.
+    expect(lastResultBefore('2029-09-10', 'half-crimp-lift')).toBeUndefined()
+    confirmSession(iso, id)
+    expect(lastResultBefore('2029-09-10', 'half-crimp-lift')).toEqual({ iso, kg: 42.5 })
+    expect(lastResultBefore('2029-09-10', 'roller-lift')).toBeUndefined()
+  })
+
+  it('gives other activities no grip rows', () => {
+    const id = addSession('2029-09-04', 'assess-endurance')
+    expect(resultsOf('2029-09-04', id)).toEqual([])
+  })
+})
+
+describe('bulk plan and log', () => {
+  const today = '2030-03-06'
+  const days = ['2030-03-04', '2030-03-05', '2030-03-06', '2030-03-07', '2030-03-08']
+
+  it('logs on today and earlier, plans from tomorrow, and skips days that already have it', () => {
+    addSession('2030-03-05', 'pull-ups')
+    const logged = bulkLog(days, 'pull-ups', today)
+    expect(logged.map((a) => a.iso)).toEqual(['2030-03-04', '2030-03-06'])
+    expect(sessionsOn('2030-03-04')[0].draft).toBeUndefined()
+
+    const planned = bulkPlan(days, 'strength', today)
+    expect(planned.map((a) => a.iso)).toEqual(['2030-03-07', '2030-03-08'])
+    expect(plansOn('2030-03-07')[0].draft).toBeUndefined()
+    expect(bulkPlan(days, 'strength', today)).toEqual([])
+
+    removeAdded([...logged, ...planned])
+    expect(sessionsOn('2030-03-04')).toEqual([])
+    expect(plansOn('2030-03-08')).toEqual([])
+    expect(sessionsOn('2030-03-05')).toHaveLength(1)
   })
 })

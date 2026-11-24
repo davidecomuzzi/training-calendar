@@ -2,7 +2,6 @@
   import { tick } from 'svelte'
   import { addDays, canLog, canPlan, fromISO, isoWeek, todayISO } from '../lib/dates'
   import {
-    ACTIVITIES,
     ACTIVITY_LABEL,
     addPlanFromLast,
     addSession,
@@ -24,6 +23,7 @@
     type Session,
   } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
+  import ActivityPicker from './ActivityPicker.svelte'
   import SessionCard from './SessionCard.svelte'
 
   interface Props {
@@ -45,7 +45,7 @@
   const sessions = $derived(sessionsOn(iso))
   const plans = $derived(plansOn(iso))
   const isPast = $derived(iso < todayISO())
-  /** Logging is for today and earlier; planning for today and later. */
+  /** Logging is for today and earlier; planning from tomorrow on. */
   const loggable = $derived(canLog(iso))
   const plannable = $derived(canPlan(iso))
   const date = $derived(fromISO(iso))
@@ -55,32 +55,61 @@
    * to Logging, where it waits to be logged; when a log is started from it, the
    * log card takes its place. Done plans are represented by their log.
    */
-  const draftPlans = $derived(plans.filter((p) => p.draft))
+  /*
+   * A session being planned or logged from the add box opens inside that box,
+   * in place of the category buttons, until it is confirmed or the user goes back.
+   * Tied to its day: showing another day closes the box (the draft stays as a card).
+   */
+  let composing = $state<{ kind: 'plan' | 'session'; id: string; iso: string } | null>(null)
+  const open = $derived(composing?.iso === iso ? composing : null)
+  const composingPlan = $derived(open?.kind === 'plan' ? plans.find((p) => p.id === open.id) : undefined)
+  const composingSession = $derived(open?.kind === 'session' ? sessions.find((x) => x.id === open.id) : undefined)
+
+  const draftPlans = $derived(plans.filter((p) => p.draft && p.id !== composingPlan?.id))
   type LogItem = { kind: 'plan'; plan: Plan } | { kind: 'session'; session: Session }
-  const loggingItems = $derived.by(() => {
+  /*
+   * Logging shows what was planned for the day first (cycle and other confirmed
+   * plans, or the logs made from them), then "Log another session" (the add box,
+   * in an accordion), then logs that were not planned.
+   */
+  const plannedItems = $derived.by(() => {
     const out: LogItem[] = []
-    const shown = new Set<string>()
     for (const p of plans) {
       if (p.draft) continue
       const tied = sessions.find((x) => x.planId === p.id)
-      if (tied) {
-        out.push({ kind: 'session', session: tied })
-        shown.add(tied.id)
-      } else if (!isPlanDone(iso, p)) {
-        out.push({ kind: 'plan', plan: p })
-      }
+      // A log being written in the add box hides its plan until it is confirmed or dropped.
+      if (tied && tied.id === composingSession?.id) continue
+      if (tied) out.push({ kind: 'session', session: tied })
+      else if (!isPlanDone(iso, p)) out.push({ kind: 'plan', plan: p })
     }
-    for (const x of sessions) if (!shown.has(x.id)) out.push({ kind: 'session', session: x })
     return out
   })
+  const otherLogs = $derived(
+    sessions.filter(
+      (x) => x.id !== composingSession?.id && !plannedItems.some((i) => i.kind === 'session' && i.session.id === x.id),
+    ),
+  )
+  const loggingCount = $derived(plannedItems.length + otherLogs.length)
+
+  /** A confirmed plan from a training cycle on this day: Logging comes first and Planning folds away. */
+  const cycleDay = $derived(plans.some((p) => !p.draft && p.cycle))
+
+  /** The Log and Plan accordions start closed on every day. */
+  let moreOpen = $state(false)
+  let planOpen = $state(false)
+  $effect.pre(() => {
+    void iso
+    moreOpen = false
+    planOpen = false
+  })
   const showPlanned = $derived(plannable || draftPlans.length > 0)
-  const showLogged = $derived(loggable || loggingItems.length > 0)
+  const showLogged = $derived(loggable || loggingCount > 0)
 
   /** Focus the first useful field of a new card: an exercise number, the exercise picker, notes, or Done. */
   async function focusCard(id: string) {
     await tick()
     const card = panel?.querySelector<HTMLElement>(`[data-card="${id}"]`)
-    const target = ['.entry input', 'select.add', 'textarea', '.btn-primary']
+    const target = ['.result input', '.entry input', 'select.add', 'textarea', '.btn-primary']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
     target?.focus()
@@ -92,13 +121,35 @@
     const row =
       panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"] button`) ??
       panel?.querySelector<HTMLButtonElement>('.add-block button')
-    row?.focus()
+    // Inside the closed "Log another session" accordion, focus its toggle instead.
+    const closed = row?.closest('details:not([open])')
+    ;(closed?.querySelector<HTMLElement>('summary') ?? row)?.focus()
   }
 
   /** "Log a session" starts a draft log, confirmed with "Confirm log". */
   function log(type: ActivityType) {
     if (!loggable) return
-    focusCard(addSession(iso, type, { draft: true }))
+    compose('session', addSession(iso, type, { draft: true }))
+  }
+
+  function compose(kind: 'plan' | 'session', id: string) {
+    composing = { kind, id, iso }
+    focusCard(id)
+  }
+
+  /** Back from the add box: drops the draft and shows the categories again. */
+  function back(kind: 'plan' | 'session') {
+    if (!open) return
+    if (open.kind === 'plan') removePlan(iso, open.id)
+    else removeSession(iso, open.id)
+    composing = null
+    focusAddRow(kind)
+  }
+
+  /** Confirming in the add box closes it; the card shows in its section. */
+  function settle(id: string) {
+    if (composing?.id === id) composing = null
+    refocus(id)
   }
 
   /** After a confirm or edit, keep focus on the same card. */
@@ -113,7 +164,7 @@
 
   function plan(type: ActivityType) {
     if (!plannable) return
-    focusCard(addPlanFromLast(iso, type))
+    compose('plan', addPlanFromLast(iso, type))
   }
 
   /** A plan can move a day either way, as long as it lands on a plannable day. */
@@ -141,6 +192,7 @@
 
   function done(planId: string) {
     if (!loggable) return
+    // The draft log takes the plan's place at the top of Logging.
     const id = completePlan(iso, planId)
     if (id) focusCard(id)
   }
@@ -148,22 +200,29 @@
 
 {#snippet addRow(kind: 'plan' | 'session', onadd: (type: ActivityType) => void)}
   {@const title = kind === 'plan' ? 'Plan a session' : 'Log a session'}
-  <div class="add-block" data-kind={kind} role="group" aria-label={title}>
-    <p class="add-title"><Icon name="plus" /> {title}</p>
-    <div class="add-buttons">
-      {#each ACTIVITIES as a (a.type)}
-        <button type="button" class="btn add-btn" onclick={() => onadd(a.type)}>
-          <span class="marker small" class:solid={kind === 'session'} style:--accent={`var(--color-${a.type})`} aria-hidden="true"></span>
-          {a.label}
-        </button>
-      {/each}
+  {@const draftPlan = kind === 'plan' ? composingPlan : undefined}
+  {@const draftLog = kind === 'session' ? composingSession : undefined}
+  <div class="add-block" class:composing={draftPlan || draftLog} data-kind={kind} role="group" aria-label={title}>
+  {#if draftPlan || draftLog}
+    <!-- The chosen activity's details replace the categories; back drops the draft. -->
+    <div class="add-title">
+      <button type="button" class="text-btn back" aria-label={`Back, discards this ${kind === 'plan' ? 'plan' : 'log'}`} onclick={() => back(kind)}>
+        <Icon name="arrow-left" />
+        Back
+      </button>
     </div>
+    {#if draftPlan}{@render planCard(draftPlan, true)}{/if}
+    {#if draftLog}{@render sessionCard(draftLog, true)}{/if}
+  {:else}
+    <ActivityPicker {kind} idPrefix={`add-${kind}`} onpick={onadd} />
+  {/if}
   </div>
 {/snippet}
 
-{#snippet planCard(p: Plan)}
+{#snippet planCard(p: Plan, embedded: boolean)}
   <SessionCard
     owner={{ kind: 'plan', iso, id: p.id }}
+    {embedded}
     type={p.type}
     draft={!!p.draft}
     solid={false}
@@ -174,7 +233,7 @@
           label: 'Confirm plan',
           run: () => {
             confirmPlan(iso, p.id)
-            refocus(p.id)
+            settle(p.id)
           },
         }
       : loggable
@@ -195,9 +254,10 @@
   />
 {/snippet}
 
-{#snippet sessionCard(x: Session)}
+{#snippet sessionCard(x: Session, embedded: boolean)}
   <SessionCard
     owner={{ kind: 'session', iso, id: x.id }}
+    {embedded}
     type={x.type}
     draft={!!x.draft}
     solid={true}
@@ -209,7 +269,7 @@
           label: 'Confirm log',
           run: () => {
             confirmSession(iso, x.id)
-            refocus(x.id)
+            settle(x.id)
           },
         }
       : undefined}
@@ -226,6 +286,26 @@
   />
 {/snippet}
 
+{#snippet planningSection()}
+  <!-- Section title, then the add block in a closed accordion, then draft cards. -->
+  <section class="section" aria-labelledby="planning-title">
+    <h3 class="section-title" id="planning-title">Planning</h3>
+    {#if plannable}
+      <!-- Always folded: a closed accordion until opened (it closes again on another day). -->
+      <details class="more" bind:open={planOpen}>
+        <summary class="more-toggle">
+          <Icon name="chevron-right" />
+          {plans.some((p) => !p.draft) ? 'Plan another session' : 'Plan a session'}
+        </summary>
+        {@render addRow('plan', plan)}
+      </details>
+    {/if}
+    {#each draftPlans as p (p.id)}
+      {@render planCard(p, false)}
+    {/each}
+  </section>
+{/snippet}
+
 <aside bind:this={panel} class="panel" aria-labelledby="drawer-title">
   {#key iso}
     <div class="inner">
@@ -237,140 +317,69 @@
       </header>
 
       <div class="body">
-        {#if showPlanned}
-          <!-- Section title, then the add block, then the cards (no list title). -->
-          <section class="section" aria-labelledby="planning-title">
-            <h3 class="section-title" id="planning-title">Planning</h3>
-            {#if plannable}{@render addRow('plan', plan)}{/if}
-            {#each draftPlans as p (p.id)}
-              {@render planCard(p)}
-            {/each}
-          </section>
-        {/if}
+        <!-- A day with a training cycle session puts Logging first and folds Planning away below it. -->
+        {#if showPlanned && !cycleDay}{@render planningSection()}{/if}
 
         {#if showLogged}
           <section class="section" aria-labelledby="logging-title">
             <h3 class="section-title" id="logging-title">Logging</h3>
-            {#if loggable}{@render addRow('session', log)}{/if}
-            {#each loggingItems as item (item.kind === 'plan' ? item.plan.id : item.session.id)}
+            {#each plannedItems as item (item.kind === 'plan' ? item.plan.id : item.session.id)}
               {#if item.kind === 'plan'}
-                {@render planCard(item.plan)}
+                {@render planCard(item.plan, false)}
               {:else}
-                {@render sessionCard(item.session)}
+                {@render sessionCard(item.session, false)}
               {/if}
             {/each}
+            {#if plannedItems.length && (loggable || otherLogs.length)}
+              <!-- Unplanned logging gets its own titled block under a hairline, like Planning. -->
+              <div class="subsection" role="group" aria-labelledby="other-title">
+                <h4 class="section-title" id="other-title">Other sessions</h4>
+                {#if loggable}
+                  <details class="more" bind:open={moreOpen}>
+                    <summary class="more-toggle">
+                      <Icon name="chevron-right" />
+                      Log another session
+                    </summary>
+                    {@render addRow('session', log)}
+                  </details>
+                {/if}
+                {#each otherLogs as x (x.id)}
+                  {@render sessionCard(x, false)}
+                {/each}
+              </div>
+            {:else}
+              {#if loggable}
+                <details class="more" bind:open={moreOpen}>
+                  <summary class="more-toggle">
+                    <Icon name="chevron-right" />
+                    Log a session
+                  </summary>
+                  {@render addRow('session', log)}
+                </details>
+              {/if}
+              {#each otherLogs as x (x.id)}
+                {@render sessionCard(x, false)}
+              {/each}
+            {/if}
           </section>
         {/if}
+
+        {#if showPlanned && cycleDay}{@render planningSection()}{/if}
       </div>
     </div>
   {/key}
 </aside>
 
 <style>
-  /* Always-visible side panel; fills the height of its grid column. */
-  .panel {
-    height: 100%;
-    min-height: 0;
-    border-inline-start: var(--space-px) solid var(--color-border);
-    background: var(--color-surface);
-    color: var(--color-text);
+  .add-block.composing .add-title {
+    gap: var(--space-1);
+    padding-inline: 0;
   }
 
-  .inner {
-    display: grid;
-    grid-template-rows: auto 1fr;
-    height: 100%;
-  }
-
-  .head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-6) var(--space-6) var(--space-4);
-    border-bottom: var(--space-px) solid var(--color-border);
-  }
-
-  .eyebrow {
-    margin: 0 0 var(--space-1);
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-  }
-
-  h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-tight);
-    line-height: var(--leading-tight);
-  }
-
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--space-5) var(--space-6);
-    overflow-y: auto;
-  }
-
-  .section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .section + .section {
-    padding-block-start: var(--space-4);
-    border-top: var(--space-px) solid var(--color-border);
-  }
-
-  /* A little air between the add block and the cards below it. */
-  .add-block {
-    margin-bottom: var(--space-1);
-  }
-
-  .section-title {
-    margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-  }
-
-  /*
-   * Same add block closing both sections: a titled tray with one button per
-   * activity. Plan buttons carry the outline marker, Log buttons the solid one.
-   */
-  .add-block {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-2) var(--space-2);
-    border-radius: var(--radius-lg);
-    background: var(--color-bg);
-  }
-
-  .add-title {
-    display: flex;
+  /* Back: arrow and word, at the top of the box. */
+  .back {
+    display: inline-flex;
     align-items: center;
     gap: var(--space-1);
-    margin: 0;
-    padding-inline: var(--space-1);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
-  }
-
-  .add-buttons {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-1-5);
-  }
-
-  .add-btn {
-    justify-content: flex-start;
-    min-width: 0;
-    padding-inline: var(--space-2);
-    background: var(--color-surface);
   }
 </style>

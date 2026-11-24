@@ -203,7 +203,8 @@
     display: grid;
     grid-template-columns: repeat(4, auto);
     justify-content: center;
-    align-content: center;
+    /* Sit right under the header; spare height goes below. */
+    align-content: start;
     column-gap: var(--col-gap);
     height: 100%;
   }

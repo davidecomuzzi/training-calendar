@@ -2,13 +2,14 @@
   import { tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import CycleDialog from './components/CycleDialog.svelte'
+  import BulkPanel from './components/BulkPanel.svelte'
   import DayPanel from './components/DayPanel.svelte'
   import Icon from './components/Icon.svelte'
   import LibraryDialog from './components/LibraryDialog.svelte'
   import SelectionBar from './components/SelectionBar.svelte'
   import YearGrid from './components/YearGrid.svelte'
   import { addDays, dayOf, todayISO, weeksOfMonth } from './lib/dates'
-  import { ACTIVITIES, countPlans, removePlansOn, restorePlans, yearStats } from './lib/store.svelte'
+  import { countPlans, removePlansOn, restorePlans } from './lib/store.svelte'
 
   const today = todayISO()
   const thisYear = dayOf(today).year
@@ -28,8 +29,6 @@
   let undo = $state<{ text: string; run: () => void } | null>(null)
   let undoTimer: ReturnType<typeof setTimeout> | undefined
 
-  const stats = $derived(yearStats(year))
-
   function setYear(y: number) {
     year = y
     focusIso = y === thisYear ? today : `${y}-01-01`
@@ -41,7 +40,14 @@
   }
 
   function pick(iso: string, range: boolean) {
-    selecting = true
+    if (!selecting) {
+      // Starting a selection keeps the day already open in the panel: click one day,
+      // then Cmd-click (or Shift-click for a range) another, and both are picked.
+      selecting = true
+      picked.add(selected)
+      anchor = selected
+      if (iso === selected) return
+    }
     if (range && anchor) {
       const [from, to] = anchor < iso ? [anchor, iso] : [iso, anchor]
       for (let d = from; d <= to; d = addDays(d, 1)) picked.add(d)
@@ -128,14 +134,6 @@
       </div>
     </div>
 
-    <dl class="stats" aria-label={`${year} totals`}>
-      {#each ACTIVITIES as a (a.type)}
-        <div class="stat">
-          <dt><span class="swatch" style:background={`var(--color-${a.type})`}></span>{a.label}</dt>
-          <dd>{stats.counts[a.type]}</dd>
-        </div>
-      {/each}
-    </dl>
   </header>
 
   <main class="main">
@@ -154,7 +152,12 @@
   </main>
 </div>
 
-<DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} />
+<!-- While picking days, the side panel logs or plans on all of them at once. -->
+{#if selecting}
+  <BulkPanel {picked} onundoable={(text, run) => showUndo(run, text)} />
+{:else}
+  <DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} />
+{/if}
 </div>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -227,46 +230,6 @@
 
   .year-nav .btn {
     margin-inline-start: var(--space-2);
-  }
-
-  .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin: 0;
-  }
-
-  .stat {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-0-5);
-    min-width: var(--size-stat);
-    padding: var(--space-2) var(--space-4);
-    border: var(--space-px) solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-  }
-
-  dt {
-    display: flex;
-    align-items: center;
-    gap: var(--space-1-5);
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-  }
-
-  dd {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
-    letter-spacing: var(--tracking-tight);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .swatch {
-    width: var(--size-swatch);
-    height: var(--size-swatch);
-    border-radius: var(--radius-full);
   }
 
   .main {

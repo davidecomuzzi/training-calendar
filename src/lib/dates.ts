@@ -104,7 +104,7 @@ export function canLog(iso: string, today = todayISO()): boolean {
   return iso <= today
 }
 
-/** Training can be planned for today or later days, never in the past. */
+/** Training can be planned from tomorrow on: today is for logging only. */
 export function canPlan(iso: string, today = todayISO()): boolean {
-  return iso >= today
+  return iso > today
 }

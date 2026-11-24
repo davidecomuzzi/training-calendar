@@ -72,9 +72,10 @@ describe('log and plan rules', () => {
     expect(canLog(today, today)).toBe(true)
     expect(canLog('2026-11-25', today)).toBe(false)
   })
-  it('plans only today or later', () => {
+  it('plans only from tomorrow on', () => {
     expect(canPlan('2026-11-23', today)).toBe(false)
-    expect(canPlan(today, today)).toBe(true)
+    expect(canPlan(today, today)).toBe(false)
+    expect(canPlan(addDays(today, 1), today)).toBe(true)
     expect(canPlan('2027-01-01', today)).toBe(true)
   })
 })
