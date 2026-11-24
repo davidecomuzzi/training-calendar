@@ -1,7 +1,7 @@
 // All app data and every action that changes it. Components never touch
 // localStorage directly; each action saves after it mutates.
 
-import { ACTIVITY_TYPES, orderTypes, type ActivityType } from './activities'
+import { ACTIVITY_TYPES, emptyCounts, LEGACY_TYPES, orderTypes, type ActivityType } from './activities'
 import { copyEntries, entryFrom, type EntryPatch, type Exercise, type ExerciseEntry } from './exercises'
 import { addDays } from './dates'
 import type { PlannedDay } from './plan'
@@ -44,7 +44,7 @@ interface Data {
 }
 
 const STORAGE_KEY = 'training-calendar.v1'
-const VERSION = 3
+const VERSION = 4
 
 /** Starting library, added once when upgrading from a version without one. */
 const SEED_LIBRARY: Omit<Exercise, 'id'>[] = [
@@ -120,12 +120,18 @@ function isPlan(p: unknown): p is Plan {
   )
 }
 
+/** Renames types from older versions (version 3 "climb" is now outdoor climbing). */
+function upgradeType(x: unknown): unknown {
+  if (isObject(x) && typeof x.type === 'string' && x.type in LEGACY_TYPES) x.type = LEGACY_TYPES[x.type]
+  return x
+}
+
 function readByDay<T>(raw: unknown, valid: (x: unknown) => x is T): ByDay<T> {
   const out: ByDay<T> = {}
   if (!isObject(raw)) return out
   for (const [iso, list] of Object.entries(raw)) {
     if (!ISO_DAY.test(iso) || !Array.isArray(list)) continue
-    const items = list.filter(valid).map((x) => cleanEntries(x as T & { exercises?: unknown }))
+    const items = list.map(upgradeType).filter(valid).map((x) => cleanEntries(x as T & { exercises?: unknown }))
     if (items.length) out[iso] = items
   }
   return out
@@ -138,13 +144,14 @@ function seedLibrary(): Exercise[] {
 /**
  * Reads saved data. Version 1 had no plans; versions 1 and 2 had no library,
  * so they get the starting library. An empty library saved by version 3 stays empty.
+ * Version 3 had one "climb" type; version 4 splits climbing, and old climbs become outdoor climbing.
  */
 function load(): Data {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return { days: {}, plans: {}, library: seedLibrary() }
     const parsed = JSON.parse(raw) as { version?: number; days?: unknown; plans?: unknown; library?: unknown }
-    const library = Array.isArray(parsed.library) ? parsed.library.filter(isExercise) : seedLibrary()
+    const library = Array.isArray(parsed.library) ? parsed.library.map(upgradeType).filter(isExercise) : seedLibrary()
     return { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library }
   } catch {
     return { days: {}, plans: {}, library: seedLibrary() }
@@ -395,7 +402,7 @@ export function applyCycle(
 
 /** Logged session counts per type within a year. */
 export function yearStats(year: number) {
-  const counts: Record<ActivityType, number> = { strength: 0, endurance: 0, climb: 0 }
+  const counts = emptyCounts()
   const prefix = `${year}-`
   for (const [iso, list] of Object.entries(log.days)) {
     if (!iso.startsWith(prefix)) continue

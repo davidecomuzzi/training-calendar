@@ -77,7 +77,10 @@
   --color-danger: #b42318;
   --color-strength: #b04600;
   --color-endurance: #0a66a3;
-  --color-climb: #9a3a74;
+  --color-conditioning: #8a5a00;
+  --color-climb-outdoor: #2f7a3d;
+  --color-climb-indoor: #9a3a74;
+  --color-boulder-indoor: #5a49c0;
   --color-on-activity: #ffffff;
   --color-backdrop: rgb(18 18 17 / 0.28);
   --shadow-drawer: 0 0 0 1px rgb(18 18 17 / 0.06), -12px 0 40px rgb(18 18 17 / 0.12);
@@ -107,7 +110,10 @@
     --color-danger: #ff8f86;
     --color-strength: #ff9a5c;
     --color-endurance: #6cb8f2;
-    --color-climb: #e596c8;
+    --color-conditioning: #eab54d;
+    --color-climb-outdoor: #7cc98a;
+    --color-climb-indoor: #e596c8;
+    --color-boulder-indoor: #ab9df2;
     --color-on-activity: #121211;
     --color-backdrop: rgb(0 0 0 / 0.5);
     --shadow-drawer: 0 0 0 1px rgb(255 255 255 / 0.06), -12px 0 40px rgb(0 0 0 / 0.5);

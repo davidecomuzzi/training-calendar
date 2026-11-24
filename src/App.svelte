@@ -40,12 +40,6 @@
     selected = iso
   }
 
-  function navigate(iso: string) {
-    year = dayOf(iso).year
-    focusIso = iso
-    selected = iso
-  }
-
   function pick(iso: string, range: boolean) {
     selecting = true
     if (range && anchor) {
@@ -127,17 +121,9 @@
         <button type="button" class="icon-btn" aria-label="Next year" onclick={() => setYear(year + 1)}>
           <Icon name="chevron-right" />
         </button>
-        <button
-          type="button"
-          class="btn"
-          aria-pressed={selecting}
-          onclick={() => (selecting ? stopSelecting() : (selecting = true))}
-        >
-          Select days
-        </button>
-        <button type="button" class="btn" onclick={() => (library = true)}>Library</button>
+        <button type="button" class="btn" onclick={() => (library = true)}>Exercise library</button>
         <button type="button" class="btn btn-primary plan-cycle" onclick={() => (planning = true)}>
-          Plan cycle
+          Plan training cycle
         </button>
       </div>
     </div>
@@ -168,7 +154,7 @@
   </main>
 </div>
 
-<DayPanel iso={selected} onnavigate={navigate} onundoable={(text, run) => showUndo(run, text)} />
+<DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} />
 </div>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -285,12 +271,6 @@
 
   .main {
     min-height: 0;
-  }
-
-  .btn[aria-pressed='true'] {
-    border-color: var(--color-primary);
-    background: var(--color-primary);
-    color: var(--color-on-primary);
   }
 
   .toast {

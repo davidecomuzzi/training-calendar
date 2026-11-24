@@ -8,6 +8,8 @@ import json
 import re
 import sys
 
+ACTIVITY_TOKENS = ["strength", "endurance", "conditioning", "climb-outdoor", "climb-indoor", "boulder-indoor"]
+
 PAIRS = [
     # (foreground, background, minimum ratio, label)
     ("text", "bg", 4.5, "body text"),
@@ -22,18 +24,16 @@ PAIRS = [
     ("on-primary", "primary", 4.5, "primary button label"),
     ("on-primary", "primary-hover", 4.5, "primary button label, hover"),
     ("on-primary", "primary-pressed", 4.5, "primary button label, pressed"),
-    ("strength", "cell", 3.0, "strength plan ring on day"),
-    ("endurance", "cell", 3.0, "endurance plan ring on day"),
-    ("climb", "cell", 3.0, "climb plan ring on day"),
-    ("on-activity", "strength", 4.5, "day number on strength day"),
-    ("on-activity", "endurance", 4.5, "day number on endurance day"),
-    ("on-activity", "climb", 4.5, "day number on climb day"),
-    ("strength", "bg", 3.0, "strength day on page"),
-    ("endurance", "bg", 3.0, "endurance day on page"),
-    ("climb", "bg", 3.0, "climb day on page"),
-    ("strength", "surface", 3.0, "strength marker on drawer"),
-    ("endurance", "surface", 3.0, "endurance marker on drawer"),
-    ("climb", "surface", 3.0, "climb marker on drawer"),
+] + [
+    pair
+    for a in ACTIVITY_TOKENS
+    for pair in (
+        (a, "cell", 3.0, f"{a} plan bar on day"),
+        ("on-activity", a, 4.5, f"day number on {a} day"),
+        (a, "bg", 3.0, f"{a} day on page"),
+        (a, "surface", 3.0, f"{a} marker on panel"),
+    )
+] + [
     ("danger", "surface", 4.5, "remove button text"),
     ("border-strong", "surface", 3.0, "input border on drawer"),
     ("border-strong", "bg", 3.0, "control border on page"),

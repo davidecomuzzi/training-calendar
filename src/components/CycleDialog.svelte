@@ -17,7 +17,6 @@
   let { open, onclose, onapplied }: Props = $props()
 
   const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-  const SHORT: Record<ActivityType, string> = { strength: 'S', endurance: 'E', climb: 'C' }
   const MAX_WEEKS = 8
   const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 
@@ -122,7 +121,7 @@
   <form class="inner" onsubmit={apply}>
     <header class="head">
       <div>
-        <h2 id="cycle-title">Plan a cycle</h2>
+        <h2 id="cycle-title">Plan a training cycle</h2>
         <p class="sub">Set a weekly pattern, then repeat it from a start date.</p>
       </div>
       <button type="button" class="icon-btn" aria-label="Close" onclick={() => dialog?.close()}>
@@ -197,7 +196,7 @@
                   title={a.label}
                   onclick={() => toggle(d, a.type)}
                 >
-                  {SHORT[a.type]}
+                  {a.short}
                 </button>
               {/each}
             </div>
@@ -459,15 +458,17 @@
 
   .toggles {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
   }
 
+  /* Short word labels (Str, End, Cond...); full name in the accessible name and tooltip. */
   .toggle {
     display: grid;
     place-items: center;
-    width: var(--size-control);
+    min-width: var(--size-control);
     height: var(--size-control);
-    padding: 0;
+    padding: 0 var(--space-2);
     border: var(--size-plan-bar) solid var(--accent);
     border-radius: var(--radius-sm);
     background: var(--color-surface);

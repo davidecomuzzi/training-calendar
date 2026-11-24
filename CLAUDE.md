@@ -1,13 +1,13 @@
 # Training calendar
 
-Personal web dashboard to log and plan training and climbing sessions. Year overview in one viewport (one column per quarter, one block per month, Monday-first weeks), colour per activity (strength, endurance, climb). Click a day to show it in the side panel, where you log sessions or edit its plan; "Plan cycle" lays a repeating weekly pattern over the calendar. Single user, no backend. Brief in `docs/brief.md`.
+Personal web dashboard to log and plan training and climbing sessions. Year overview in one viewport (one column per quarter, one block per month, Monday-first weeks), colour per activity (strength, endurance, conditioning, outdoor climbing, indoor climbing, indoor bouldering; list in `activities.ts`). Click a day to show it in the side panel, where you log sessions or edit its plan; "Plan training cycle" lays a repeating weekly pattern over the calendar. Single user, no backend. Brief in `docs/brief.md`.
 
 ## Stack
 - Svelte 5 (runes) + Vite + TypeScript
 - Plain CSS with custom properties generated from `design/tokens.json`
-- Storage: `localStorage` key `training-calendar.v1` (`{ version: 3, days: { "YYYY-MM-DD": Session[] }, plans: { "YYYY-MM-DD": Plan[] }, library: Exercise[] }`). Sessions and plans can carry `exercises: ExerciseEntry[]` (sets, reps, weight in kg). Older files load as-is; files without a library get the starting library (half crimp, talon grip, roller lift).
+- Storage: `localStorage` key `training-calendar.v1` (`{ version: 4, days: { "YYYY-MM-DD": Session[] }, plans: { "YYYY-MM-DD": Plan[] }, library: Exercise[] }`). Sessions and plans can carry `exercises: ExerciseEntry[]` (sets, reps, weight in kg). Older files load as-is (version 3 "climb" becomes `climb-outdoor`); files without a library get the starting library (half crimp, talon grip, roller lift).
 - Tests: Vitest
-- Hosting: none yet; `dist/` is a static site
+- Hosting: GitHub Pages, https://davidecomuzzi.github.io/training-calendar/, deployed by `.github/workflows/deploy.yml` on every push to `main` (check, test, build). Public repo; commits use the GitHub noreply email.
 
 Reasons in `docs/decisions/`. Don't change the stack or add major dependencies without asking and writing a decision record.
 
@@ -45,7 +45,7 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 - Planned and logged are two faces of one thing: same card, same section layout, same add row. Only the marker (outline bar vs solid), status and actions differ. Keep them in step when changing either.
 - Activity colours carry the meaning; never rely on colour alone (accessible names, text labels).
 - New plans from the day panel use `addPlanFromLast` (copies the last logged session of that type); `addEntry` starts from the last logged values of the exercise. Cycles keep their pattern values.
-- Date rules: log only on today or earlier (`canLog`), plan only today or later (`canPlan`), both in `dates.ts`; the day panel enforces them. Exception: a cycle from "Plan cycle" may start on a past date; its past days show as missed plans until logged.
+- Date rules: log only on today or earlier (`canLog`), plan only today or later (`canPlan`), both in `dates.ts`; the day panel enforces them. Exception: a cycle from "Plan training cycle" may start on a past date; its past days show as missed plans until logged.
 - Done = solid fill, planned (not done) = a bar in the activity colour along the bottom of the cell. A plan counts as done if a session completes it via Done, or a session of the same type was logged that day.
 - Every interactive element has hover, focus-visible, pressed and disabled states.
 - Details in `docs/design-system.md`.

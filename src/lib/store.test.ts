@@ -38,7 +38,7 @@ import {
 describe('exercise library', () => {
   it('starts with the three strength lifts', () => {
     expect(exercisesFor('strength').map((x) => x.name)).toEqual(['Half crimp lift', 'Talon grip lift', 'Roller lift'])
-    expect(exercisesFor('climb')).toEqual([])
+    expect(exercisesFor('climb-indoor')).toEqual([])
   })
 
   it('fills defaults, keeps per-day edits, and copies them when a plan is done', () => {
@@ -73,11 +73,11 @@ describe('exercise library', () => {
 describe('cycles with exercises', () => {
   it('puts each exercise on the plan of its own activity, with fresh ids', () => {
     const [roller] = exercisesFor('strength').slice(-1)
-    const climbLib = addExercise('climb')
+    const climbLib = addExercise('climb-indoor')
     const entry = { ...entryFrom(roller), sets: 5, weight: 35 }
-    const climbEntry = entryFrom(exercisesFor('climb')[0])
+    const climbEntry = entryFrom(exercisesFor('climb-indoor')[0])
     const week = blankWeek()
-    week[2] = { types: ['strength', 'climb'], note: 'Fingers then board', exercises: [entry, climbEntry] }
+    week[2] = { types: ['strength', 'climb-indoor'], note: 'Fingers then board', exercises: [entry, climbEntry] }
     const days = expandCycle('2027-02-01', [week], 2)
     applyCycle(days, { from: '2027-02-01', to: '2027-02-14', replace: true, name: 'Test' })
 
@@ -97,9 +97,9 @@ describe('cycles with exercises', () => {
 describe('bulk plan delete', () => {
   it('removes plans on chosen days only, keeps logs, and restores on undo', () => {
     addPlan('2027-03-01', 'strength', 'a')
-    addPlan('2027-03-01', 'climb', 'b')
+    addPlan('2027-03-01', 'climb-indoor', 'b')
     addPlan('2027-03-02', 'endurance', 'c')
-    addPlan('2027-03-03', 'climb', 'keep')
+    addPlan('2027-03-03', 'climb-indoor', 'keep')
     const logged = addSession('2027-03-01', 'strength')
     expect(countPlans(['2027-03-01', '2027-03-02', '2027-03-09'])).toBe(3)
 
@@ -140,7 +140,7 @@ describe('planning from the last session', () => {
     updateEntry(owner, e1, { sets: 5, reps: 4, weight: 21 })
     updateEntry(owner, e2, { weight: 40 })
     // A later climbing session and a session after the plan day must be ignored.
-    addSession('2028-01-07', 'climb')
+    addSession('2028-01-07', 'climb-indoor')
     const after = addSession('2028-01-20', 'strength')
     addEntry({ kind: 'session', iso: '2028-01-20', id: after }, liftA)
 

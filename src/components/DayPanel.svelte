@@ -29,12 +29,11 @@
   interface Props {
     /** Day shown in the panel. */
     iso: string
-    onnavigate: (iso: string) => void
     /** Report a change that can be undone (shown as a toast with Undo). */
     onundoable?: (text: string, undo: () => void) => void
   }
 
-  let { iso, onnavigate, onundoable }: Props = $props()
+  let { iso, onundoable }: Props = $props()
 
   let panel: HTMLElement | undefined = $state()
 
@@ -235,14 +234,6 @@
           <p class="eyebrow">{weekdayFmt.format(date)} · Week {isoWeek(iso)}</p>
           <h2 id="drawer-title">{dateFmt.format(date)}</h2>
         </div>
-        <div class="head-actions">
-          <button type="button" class="icon-btn" aria-label="Previous day" onclick={() => onnavigate(addDays(iso, -1))}>
-            <Icon name="chevron-left" />
-          </button>
-          <button type="button" class="icon-btn" aria-label="Next day" onclick={() => onnavigate(addDays(iso, 1))}>
-            <Icon name="chevron-right" />
-          </button>
-        </div>
       </header>
 
       <div class="body">
@@ -314,11 +305,6 @@
     line-height: var(--leading-tight);
   }
 
-  .head-actions {
-    display: flex;
-    gap: var(--space-1);
-  }
-
   .body {
     display: flex;
     flex-direction: column;
@@ -377,7 +363,7 @@
 
   .add-buttons {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-1-5);
   }
 
