@@ -29,6 +29,8 @@ import {
   updateEntry,
   updateExercise,
   type Plan,
+  movePlan,
+  shiftPlan,
 } from './store.svelte'
 
 // No localStorage in the test runner: the store starts empty with the seed library.
@@ -211,5 +213,26 @@ describe('plan, confirm, log, confirm', () => {
     const planId = addPlanFromLast('2029-06-03', 'strength')
     const plan = plansOn('2029-06-03').find((p: Plan) => p.id === planId)!
     expect(plan.basedOn).not.toBe('2029-06-01')
+  })
+})
+
+describe('moving a plan', () => {
+  it('moves it a day either way with its exercises', () => {
+    const lift = addExercise('strength')
+    const id = addPlanFromLast('2029-07-02', 'strength')
+    addEntry({ kind: 'plan', iso: '2029-07-02', id }, lift)
+    confirmPlan('2029-07-02', id)
+
+    expect(shiftPlan('2029-07-02', id, 1)).toBe('2029-07-03')
+    expect(plansOn('2029-07-02')).toEqual([])
+    const moved = plansOn('2029-07-03')[0]
+    expect(moved.id).toBe(id)
+    expect(moved.draft).toBeUndefined()
+    expect(moved.exercises?.some((e) => e.exerciseId === lift)).toBe(true)
+
+    expect(shiftPlan('2029-07-03', id, -1)).toBe('2029-07-02')
+    expect(plansOn('2029-07-02')[0].id).toBe(id)
+    expect(shiftPlan('2029-07-03', id, 1)).toBeUndefined()
+    expect(movePlan('2029-07-02', '2029-07-02', id)).toBe(false)
   })
 })

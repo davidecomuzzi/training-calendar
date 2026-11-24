@@ -41,11 +41,11 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 ## Design rules
 - Design tokens only. No raw hex colours, spacing, font sizes or shadows in components. Missing value: propose a new token.
 - Components use semantic tokens, never primitives.
-- Plans and sessions have a `draft` flag: drafts are editable, dashed in the panel, and ignored by the year view, stats and "last session" prefill. `confirmPlan` / `confirmSession` clear it; `editPlan` / `editSession` set it again. `completePlan` starts a draft log from a plan.
+- Plans and sessions have a `draft` flag: drafts are editable, dashed in the panel, and ignored by the year view, stats and "last session" prefill. `confirmPlan` / `confirmSession` clear it; `editPlan` / `editSession` set it again. `completePlan` starts a draft log from a plan. `shiftPlan` moves a confirmed plan a day earlier or later (`movePlan` undoes it); the panel offers each direction only when the target day passes `canPlan`.
 - Planned and logged are two faces of one thing: same card, same section layout, same add row. Only the marker (outline bar vs solid), status and actions differ. Keep them in step when changing either.
 - Activity colours carry the meaning; never rely on colour alone (accessible names, text labels).
 - New plans from the day panel use `addPlanFromLast` (copies the last logged session of that type); `addEntry` starts from the last logged values of the exercise. Cycles keep their pattern values.
-- Date rules: log only on today or earlier (`canLog`), plan only today or later (`canPlan`), both in `dates.ts`; the day panel and cycle dialog enforce them.
+- Date rules: log only on today or earlier (`canLog`), plan only today or later (`canPlan`), both in `dates.ts`; the day panel enforces them. Exception: a cycle from "Plan cycle" may start on a past date; its past days show as missed plans until logged.
 - Done = solid fill, planned (not done) = a bar in the activity colour along the bottom of the cell. A plan counts as done if a session completes it via Done, or a session of the same type was logged that day.
 - Every interactive element has hover, focus-visible, pressed and disabled states.
 - Details in `docs/design-system.md`.

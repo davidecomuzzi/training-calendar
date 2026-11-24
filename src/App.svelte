@@ -8,7 +8,7 @@
   import SelectionBar from './components/SelectionBar.svelte'
   import YearGrid from './components/YearGrid.svelte'
   import { addDays, dayOf, todayISO, weeksOfMonth } from './lib/dates'
-  import { ACTIVITIES, countPlans, removePlansOn, restorePlans, yearStats, type ByDay, type Plan } from './lib/store.svelte'
+  import { ACTIVITIES, countPlans, removePlansOn, restorePlans, yearStats } from './lib/store.svelte'
 
   const today = todayISO()
   const thisYear = dayOf(today).year
@@ -25,7 +25,7 @@
   let selecting = $state(false)
   const picked = new SvelteSet<string>()
   let anchor: string | null = null
-  let undo = $state<{ removed: ByDay<Plan>; text: string } | null>(null)
+  let undo = $state<{ text: string; run: () => void } | null>(null)
   let undoTimer: ReturnType<typeof setTimeout> | undefined
 
   const stats = $derived(yearStats(year))
@@ -84,18 +84,18 @@
     const dayCount = picked.size
     const removed = removePlansOn(picked)
     clearPicked()
-    showUndo(removed, `Deleted ${n} planned ${n === 1 ? 'session' : 'sessions'} from ${dayCount} ${dayCount === 1 ? 'day' : 'days'}`)
+    showUndo(() => restorePlans(removed), `Deleted ${n} planned ${n === 1 ? 'session' : 'sessions'} from ${dayCount} ${dayCount === 1 ? 'day' : 'days'}`)
   }
 
-  function showUndo(removed: ByDay<Plan>, text: string) {
+  function showUndo(run: () => void, text: string) {
     clearTimeout(undoTimer)
-    undo = { removed, text }
+    undo = { text, run }
     undoTimer = setTimeout(() => (undo = null), 10_000)
   }
 
-  function undoDelete() {
+  function runUndo() {
     if (!undo) return
-    restorePlans(undo.removed)
+    undo.run()
     clearTimeout(undoTimer)
     undo = null
   }
@@ -168,7 +168,7 @@
   </main>
 </div>
 
-<DayPanel iso={selected} onnavigate={navigate} />
+<DayPanel iso={selected} onnavigate={navigate} onundoable={(text, run) => showUndo(run, text)} />
 </div>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -180,7 +180,7 @@
 {#if undo}
   <div class="toast" class:alone={!selecting} role="status">
     <span>{undo.text}</span>
-    <button type="button" class="text-btn" onclick={undoDelete}>Undo</button>
+    <button type="button" class="text-btn" onclick={runUndo}>Undo</button>
     <button type="button" class="icon-btn small" aria-label="Dismiss" onclick={() => (undo = null)}>
       <Icon name="close" />
     </button>

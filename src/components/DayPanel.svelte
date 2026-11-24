@@ -3,6 +3,7 @@
   import { addDays, canLog, canPlan, fromISO, isoWeek, todayISO } from '../lib/dates'
   import {
     ACTIVITIES,
+    ACTIVITY_LABEL,
     addPlanFromLast,
     addSession,
     completePlan,
@@ -11,7 +12,9 @@
     editPlan,
     editSession,
     isPlanDone,
+    movePlan,
     plansOn,
+    shiftPlan,
     removePlan,
     removeSession,
     sessionsOn,
@@ -27,13 +30,17 @@
     /** Day shown in the panel. */
     iso: string
     onnavigate: (iso: string) => void
+    /** Report a change that can be undone (shown as a toast with Undo). */
+    onundoable?: (text: string, undo: () => void) => void
   }
 
-  let { iso, onnavigate }: Props = $props()
+  let { iso, onnavigate, onundoable }: Props = $props()
 
   let panel: HTMLElement | undefined = $state()
 
   const weekdayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' })
+  const shortDayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' })
+  const longDayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
   const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 
   const sessions = $derived(sessionsOn(iso))
@@ -82,7 +89,11 @@
 
   async function focusAddRow(kind: 'plan' | 'session') {
     await tick()
-    panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"] button`)?.focus()
+    // Fall back to the other add block (future days have no Log block).
+    const row =
+      panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"] button`) ??
+      panel?.querySelector<HTMLButtonElement>('.add-block button')
+    row?.focus()
   }
 
   /** "Log a session" starts a draft log, confirmed with "Confirm log". */
@@ -104,6 +115,29 @@
   function plan(type: ActivityType) {
     if (!plannable) return
     focusCard(addPlanFromLast(iso, type))
+  }
+
+  /** A plan can move a day either way, as long as it lands on a plannable day. */
+  const prevDay = $derived(addDays(iso, -1))
+  const nextDay = $derived(addDays(iso, 1))
+
+  /** Moves a waiting plan by one day; the toast offers Undo. */
+  function shift(p: Plan, days: number) {
+    const from = iso
+    const to = shiftPlan(from, p.id, days)
+    if (!to) return
+    onundoable?.(`${ACTIVITY_LABEL[p.type]} moved to ${longDayFmt.format(fromISO(to))}`, () => movePlan(to, from, p.id))
+    focusAddRow('session')
+  }
+
+  function moveAction(p: Plan, days: number) {
+    const to = days < 0 ? prevDay : nextDay
+    if (!canPlan(to)) return undefined
+    return {
+      label: shortDayFmt.format(fromISO(to)),
+      ariaLabel: `Move ${ACTIVITY_LABEL[p.type]} to ${longDayFmt.format(fromISO(to))}`,
+      run: () => shift(p, days),
+    }
   }
 
   function done(planId: string) {
@@ -147,6 +181,8 @@
       : loggable
         ? { label: 'Log session', run: () => done(p.id) }
         : undefined}
+    earlier={p.draft ? undefined : moveAction(p, -1)}
+    later={p.draft ? undefined : moveAction(p, 1)}
     onedit={!p.draft
       ? () => {
           editPlan(iso, p.id)

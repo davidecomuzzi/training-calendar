@@ -41,12 +41,13 @@ One person (the owner), on a desktop browser. No accounts, no sharing.
 1. Plan a session: a draft plan, prefilled from the last session of that type; edit the exercises.
 2. Confirm plan: it becomes Planned, read-only, moves from the Planning section to the Logging section, and shows in the year view.
 3. Log session (on today or a past day): a draft log prefilled from the plan; adjust it to what was actually done and add notes.
+   Or move it: "‹ Mon" and "Wed ›" move a confirmed plan, with its exercises, one day earlier or later (Undo in the toast). Each is offered only when its target day is today or later, so today's plan can only move ahead and yesterday's missed plan can move to today.
 4. Confirm log: it becomes Logged, read-only, and the day turns solid in the year view.
 Any confirmed card can be reopened with Edit (it leaves the year view until confirmed again). Logging without a plan follows the same draft then confirm steps. Cycles add confirmed plans directly.
 
 ## Date rules (added 2026-11-24)
 - Sessions can be logged (Log session, or Done on a plan) only on today or past days.
-- Training can be planned (Plan buttons, Plan cycle start date) only for today or future days. Past plans stay visible as missed and can still be deleted.
+- Training can be planned from the day panel (Plan buttons) only for today or future days. A cycle (Plan cycle) may start on any date, past ones included, for a block already under way; its past days show as missed plans until logged. Past plans stay visible as missed and can still be deleted.
 
 ## Out of scope for now
 Durations, intensity, location, charts, sync between devices, accounts, a backend.

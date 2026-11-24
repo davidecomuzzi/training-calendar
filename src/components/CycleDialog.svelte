@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ACTIVITIES, ACTIVITY_LABEL, type ActivityType } from '../lib/activities'
-  import { canPlan, fromISO, todayISO } from '../lib/dates'
+  import { fromISO, todayISO } from '../lib/dates'
   import { copyEntries, type EntryPatch } from '../lib/exercises'
   import { blankWeek, cycleEnd, expandCycle, nextMonday, type Pattern } from '../lib/plan'
   import { applyCycle, entryForDay, exerciseType, exercisesFor } from '../lib/store.svelte'
@@ -95,8 +95,8 @@
     }))
   }
 
-  /** A cycle can only start today or later (planning is never in the past). */
-  const validStart = $derived(/^\d{4}-\d{2}-\d{2}$/.test(start) && canPlan(start, today))
+  /** A cycle may start on any date, past ones included (e.g. a block already under way). */
+  const validStart = $derived(/^\d{4}-\d{2}-\d{2}$/.test(start))
   const safeRepeats = $derived(Math.min(52, Math.max(1, Math.floor(repeats) || 1)))
   const days = $derived(validStart ? expandCycle(start, pattern, safeRepeats) : [])
   const end = $derived(validStart ? cycleEnd(start, weeks, safeRepeats) : '')
@@ -138,7 +138,7 @@
         </label>
         <label class="field">
           <span class="field-label">Starts</span>
-          <input type="date" min={today} bind:value={start} required />
+          <input type="date" bind:value={start} required />
         </label>
         <label class="field">
           <span class="field-label">Pattern length</span>
@@ -230,7 +230,7 @@
             {sessionCount === 1 ? 'session' : 'sessions'}
           </p>
         {:else}
-          <p class="summary-sub">Pick a start date from today on.</p>
+          <p class="summary-sub">Pick a start date.</p>
         {/if}
       </div>
       <label class="check">

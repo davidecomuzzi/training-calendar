@@ -3,6 +3,7 @@
 
 import { ACTIVITY_TYPES, orderTypes, type ActivityType } from './activities'
 import { copyEntries, entryFrom, type EntryPatch, type Exercise, type ExerciseEntry } from './exercises'
+import { addDays } from './dates'
 import type { PlannedDay } from './plan'
 
 export { ACTIVITIES, ACTIVITY_LABEL, type ActivityType } from './activities'
@@ -331,6 +332,26 @@ export function updatePlan(iso: string, id: string, patch: Partial<Omit<Plan, 'i
 export function removePlan(iso: string, id: string) {
   drop(log.plans, iso, id)
   save()
+}
+
+/**
+ * Moves a plan to another day, keeping its id, cycle and exercises. Returns
+ * false if the plan is not on `from`.
+ */
+export function movePlan(from: string, to: string, id: string): boolean {
+  const plan = plansOn(from).find((p) => p.id === id)
+  if (!plan || from === to) return false
+  const copy = $state.snapshot(plan) as Plan
+  drop(log.plans, from, id)
+  push(log.plans, to, copy)
+  save()
+  return true
+}
+
+/** Moves a plan by `days` (e.g. -1 or 1). Returns the new day, or undefined if nothing moved. */
+export function shiftPlan(iso: string, id: string, days: number): string | undefined {
+  const to = addDays(iso, days)
+  return movePlan(iso, to, id) ? to : undefined
 }
 
 /**

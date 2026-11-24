@@ -19,6 +19,10 @@
     run: () => void
   }
 
+  interface MoveAction extends Action {
+    ariaLabel: string
+  }
+
   interface Props {
     owner: EntryOwner
     type: ActivityType
@@ -35,12 +39,15 @@
     onnotes?: (value: string) => void
     /** Main next step: "Confirm plan", "Log session", "Confirm log". */
     primary?: Action
+    /** Move a day back / ahead, shown either side of the primary button. Label: the target weekday. */
+    earlier?: MoveAction
+    later?: MoveAction
     /** Reopen a confirmed card for editing. */
     onedit?: () => void
     onremove: () => void
   }
 
-  let { owner, type, draft, solid, status, detail, notes, onnotes, primary, onedit, onremove }: Props = $props()
+  let { owner, type, draft, solid, status, detail, notes, onnotes, primary, earlier, later, onedit, onremove }: Props = $props()
 
   const label = $derived(ACTIVITY_LABEL[type])
   const what = $derived(owner.kind === 'plan' ? 'planned' : 'logged')
@@ -117,8 +124,25 @@
     {/if}
   {/if}
 
-  {#if primary}
-    <button type="button" class="btn btn-primary primary" onclick={primary.run}>{primary.label}</button>
+  {#if primary || earlier || later}
+    <!-- Earlier day on the left, later day on the right, like the calendar. -->
+    <div class="actions" class:moves-only={!primary}>
+      {#if earlier}
+        <button type="button" class="btn move" aria-label={earlier.ariaLabel} onclick={earlier.run}>
+          <Icon name="chevron-left" />
+          {earlier.label}
+        </button>
+      {/if}
+      {#if primary}
+        <button type="button" class="btn btn-primary primary" onclick={primary.run}>{primary.label}</button>
+      {/if}
+      {#if later}
+        <button type="button" class="btn move" aria-label={later.ariaLabel} onclick={later.run}>
+          {later.label}
+          <Icon name="chevron-right" />
+        </button>
+      {/if}
+    </div>
   {/if}
 </article>
 
@@ -197,8 +221,23 @@
     white-space: pre-line;
   }
 
+  .actions {
+    display: flex;
+    gap: var(--space-1-5);
+  }
+
   .primary {
-    align-self: stretch;
+    flex: 1;
+  }
+
+  .move {
+    gap: var(--space-0-5);
+    padding-inline: var(--space-2);
+  }
+
+  /* No primary (a future plan): the move buttons share the row. */
+  .moves-only .move {
+    flex: 1;
   }
 
   textarea {
