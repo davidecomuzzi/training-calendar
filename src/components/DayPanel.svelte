@@ -8,6 +8,7 @@
     completePlan,
     confirmPlan,
     confirmSession,
+    restoreWeights,
     editPlan,
     editSession,
     isPlanDone,
@@ -22,6 +23,7 @@
     type Plan,
     type Session,
   } from '../lib/store.svelte'
+  import { GROUP_OF, GROUPS, type GroupId } from '../lib/activities'
   import Icon from './Icon.svelte'
   import ActivityPicker from './ActivityPicker.svelte'
   import SessionCard from './SessionCard.svelte'
@@ -51,9 +53,10 @@
   const date = $derived(fromISO(iso))
   /** Past days show Planned only if something was planned; future days show Logged only if something is there. */
   /*
-   * Planning holds plans being prepared (drafts). Once confirmed, a plan moves
-   * to Logging, where it waits to be logged; when a log is started from it, the
-   * log card takes its place. Done plans are represented by their log.
+   * Planning holds plans being prepared (drafts) and, on future days, confirmed
+   * plans too. From today back, a confirmed plan sits in Logging, where it waits
+   * to be logged; when a log is started from it, the log card takes its place.
+   * Done plans are represented by their log.
    */
   /*
    * A session being planned or logged from the add box opens inside that box,
@@ -65,7 +68,8 @@
   const composingPlan = $derived(open?.kind === 'plan' ? plans.find((p) => p.id === open.id) : undefined)
   const composingSession = $derived(open?.kind === 'session' ? sessions.find((x) => x.id === open.id) : undefined)
 
-  const draftPlans = $derived(plans.filter((p) => p.draft && p.id !== composingPlan?.id))
+  /** Cards in Planning: drafts, and confirmed plans on days that cannot be logged yet. */
+  const planningPlans = $derived(plans.filter((p) => p.id !== composingPlan?.id && (p.draft || !loggable)))
   type LogItem = { kind: 'plan'; plan: Plan } | { kind: 'session'; session: Session }
   /*
    * Logging shows what was planned for the day first (cycle and other confirmed
@@ -74,6 +78,8 @@
    */
   const plannedItems = $derived.by(() => {
     const out: LogItem[] = []
+    // Only days that can be logged: confirmed plans of future days stay in Planning.
+    if (!loggable) return out
     for (const p of plans) {
       if (p.draft) continue
       const tied = sessions.find((x) => x.planId === p.id)
@@ -94,15 +100,13 @@
   /** A confirmed plan from a training cycle on this day: Logging comes first and Planning folds away. */
   const cycleDay = $derived(plans.some((p) => !p.draft && p.cycle))
 
-  /** The Log and Plan accordions start closed on every day. */
-  let moreOpen = $state(false)
-  let planOpen = $state(false)
+  /** One accordion per group (Training, Climbing, Assessment) in Logging and in Planning; all start closed on every day. */
+  let opened = $state<Record<string, boolean>>({})
   $effect.pre(() => {
     void iso
-    moreOpen = false
-    planOpen = false
+    opened = {}
   })
-  const showPlanned = $derived(plannable || draftPlans.length > 0)
+  const showPlanned = $derived(plannable || planningPlans.length > 0)
   const showLogged = $derived(loggable || loggingCount > 0)
 
   /** Focus the first useful field of a new card: an exercise number, the exercise picker, notes, or Done. */
@@ -115,13 +119,14 @@
     target?.focus()
   }
 
-  async function focusAddRow(kind: 'plan' | 'session') {
+  async function focusAddRow(kind: 'plan' | 'session', group?: GroupId) {
     await tick()
-    // Fall back to the other add block (future days have no Log block).
+    // That group's add box, else the first of this kind, else the other kind (future days have no Log block).
     const row =
-      panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"] button`) ??
+      (group && panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"][data-group="${group}"] button`)) ||
+      panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"] button`) ||
       panel?.querySelector<HTMLButtonElement>('.add-block button')
-    // Inside the closed "Log another session" accordion, focus its toggle instead.
+    // Inside a closed accordion, focus its toggle instead.
     const closed = row?.closest('details:not([open])')
     ;(closed?.querySelector<HTMLElement>('summary') ?? row)?.focus()
   }
@@ -140,10 +145,12 @@
   /** Back from the add box: drops the draft and shows the categories again. */
   function back(kind: 'plan' | 'session') {
     if (!open) return
+    const draft = open.kind === 'plan' ? composingPlan : composingSession
+    const group = draft ? GROUP_OF[draft.type] : undefined
     if (open.kind === 'plan') removePlan(iso, open.id)
     else removeSession(iso, open.id)
     composing = null
-    focusAddRow(kind)
+    focusAddRow(kind, group)
   }
 
   /** Confirming in the add box closes it; the card shows in its section. */
@@ -198,11 +205,27 @@
   }
 </script>
 
-{#snippet addRow(kind: 'plan' | 'session', onadd: (type: ActivityType) => void)}
-  {@const title = kind === 'plan' ? 'Plan a session' : 'Log a session'}
-  {@const draftPlan = kind === 'plan' ? composingPlan : undefined}
-  {@const draftLog = kind === 'session' ? composingSession : undefined}
-  <div class="add-block" class:composing={draftPlan || draftLog} data-kind={kind} role="group" aria-label={title}>
+{#snippet addAccordions(kind: 'plan' | 'session', onadd: (type: ActivityType) => void)}
+  <!-- One closed accordion per group; a draft opens inside the group it was picked from. -->
+  <div class="accordions">
+    {#each GROUPS as g (g.id)}
+      {@const key = `${kind}-${g.id}`}
+      <details class="more" bind:open={opened[key]}>
+        <summary class="more-toggle">
+          <Icon name="chevron-right" />
+          <span><span class="sr-only">{kind === 'plan' ? 'Plan ' : 'Log '}</span>{g.label}</span>
+        </summary>
+        {@render addRow(kind, onadd, g.id)}
+      </details>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet addRow(kind: 'plan' | 'session', onadd: (type: ActivityType) => void, group: GroupId)}
+  {@const title = `${kind === 'plan' ? 'Plan' : 'Log'} ${GROUPS.find((g) => g.id === group)?.label}`}
+  {@const draftPlan = kind === 'plan' && composingPlan && GROUP_OF[composingPlan.type] === group ? composingPlan : undefined}
+  {@const draftLog = kind === 'session' && composingSession && GROUP_OF[composingSession.type] === group ? composingSession : undefined}
+  <div class="add-block" class:composing={draftPlan || draftLog} data-kind={kind} data-group={group} role="group" aria-label={title}>
   {#if draftPlan || draftLog}
     <!-- The chosen activity's details replace the categories; back drops the draft. -->
     <div class="add-title">
@@ -214,7 +237,7 @@
     {#if draftPlan}{@render planCard(draftPlan, true)}{/if}
     {#if draftLog}{@render sessionCard(draftLog, true)}{/if}
   {:else}
-    <ActivityPicker {kind} idPrefix={`add-${kind}`} onpick={onadd} />
+    <ActivityPicker {kind} {group} onpick={onadd} />
   {/if}
   </div>
 {/snippet}
@@ -226,8 +249,7 @@
     type={p.type}
     draft={!!p.draft}
     solid={false}
-    status={p.draft ? '' : isPast ? 'Missed' : 'Planned'}
-    detail={p.cycle}
+    status={!p.draft && isPast ? 'Missed' : ''}
     primary={p.draft
       ? {
           label: 'Confirm plan',
@@ -261,15 +283,19 @@
     type={x.type}
     draft={!!x.draft}
     solid={true}
-    status={x.draft ? '' : x.planId ? 'Logged from plan' : 'Logged'}
+    status=""
     notes={x.notes}
     onnotes={(value) => updateSession(iso, x.id, { notes: value })}
     primary={x.draft
       ? {
           label: 'Confirm log',
           run: () => {
-            confirmSession(iso, x.id)
+            const changes = confirmSession(iso, x.id)
             settle(x.id)
+            if (changes.length) {
+              const list = changes.map((c) => `${c.name || 'Exercise'} ${c.to} kg`).join(', ')
+              onundoable?.(`Library weights set to 80%: ${list}`, () => restoreWeights(changes))
+            }
           },
         }
       : undefined}
@@ -287,20 +313,14 @@
 {/snippet}
 
 {#snippet planningSection()}
-  <!-- Section title, then the add block in a closed accordion, then draft cards. -->
+  <!-- Section title, then the add block in a closed accordion, then plan cards (drafts; confirmed too on future days). -->
   <section class="section" aria-labelledby="planning-title">
     <h3 class="section-title" id="planning-title">Planning</h3>
     {#if plannable}
-      <!-- Always folded: a closed accordion until opened (it closes again on another day). -->
-      <details class="more" bind:open={planOpen}>
-        <summary class="more-toggle">
-          <Icon name="chevron-right" />
-          {plans.some((p) => !p.draft) ? 'Plan another session' : 'Plan a session'}
-        </summary>
-        {@render addRow('plan', plan)}
-      </details>
+      <!-- Always folded: closed accordions until opened (they close again on another day). -->
+      {@render addAccordions('plan', plan)}
     {/if}
-    {#each draftPlans as p (p.id)}
+    {#each planningPlans as p (p.id)}
       {@render planCard(p, false)}
     {/each}
   </section>
@@ -334,29 +354,13 @@
               <!-- Unplanned logging gets its own titled block under a hairline, like Planning. -->
               <div class="subsection" role="group" aria-labelledby="other-title">
                 <h4 class="section-title" id="other-title">Other sessions</h4>
-                {#if loggable}
-                  <details class="more" bind:open={moreOpen}>
-                    <summary class="more-toggle">
-                      <Icon name="chevron-right" />
-                      Log another session
-                    </summary>
-                    {@render addRow('session', log)}
-                  </details>
-                {/if}
+                {#if loggable}{@render addAccordions('session', log)}{/if}
                 {#each otherLogs as x (x.id)}
                   {@render sessionCard(x, false)}
                 {/each}
               </div>
             {:else}
-              {#if loggable}
-                <details class="more" bind:open={moreOpen}>
-                  <summary class="more-toggle">
-                    <Icon name="chevron-right" />
-                    Log a session
-                  </summary>
-                  {@render addRow('session', log)}
-                </details>
-              {/if}
+              {#if loggable}{@render addAccordions('session', log)}{/if}
               {#each otherLogs as x (x.id)}
                 {@render sessionCard(x, false)}
               {/each}

@@ -13,18 +13,20 @@ One person (the owner), on a desktop browser. No accounts, no sharing.
 
 ## Scope of version 1 (built feature by feature)
 - Year overview in one viewport, days organised in Monday-first ISO weeks.
-- Day colour shows the activity. Training: Finger training (Strength, Endurance), Conditioning (Pull-ups, Biceps curls, Wrist twists). Climbing: Climbing (Indoor, Outdoor), Bouldering (Indoor, Outdoor). Assessment (tests): Fingers (Strength, Endurance), Conditioning (Pull-ups, Biceps curls); a finger strength assessment records the load in kg per grip type (Half crimp lift, Talon grip lift, Roller lift), with the last value for that grip shown; an assessment uses the colour of the matching training . No totals on the main page; the header holds only the year and the Exercise library / Plan training cycle buttons. Several sessions on one day show a split colour.
+- Day colour shows the activity. Training: Finger training (Strength, Endurance), Conditioning (Strength, Endurance). Climbing: Climbing (Indoor, Outdoor), Bouldering (Indoor, Outdoor). Assessment (tests): Fingers (Strength, Endurance), Conditioning (Strength); an assessment uses the exercises of the activity it tests (a finger strength assessment uses the finger strength lifts: Half crimp lift, Talon grip lift, Roller lift); a finger strength assessment records only the load in kg per lift (one set of one rep), with the last assessed value shown; confirming it sets each tested lift's library weight to 80% of the load, rounded up to a whole kg (unless a later assessment of that lift exists), with Undo in the toast; an assessment uses the colour of the matching training . No totals on the main page; the header holds only the year and the Exercise library / Assessments / Plan training cycle buttons. Several sessions on one day show a split colour.
 - Day panel, always visible beside the year view: list of sessions, each with type and notes.
 - Data kept in the browser (localStorage).
 
 ## Planning (added 2026-11-24)
-- Plan a training cycle: first a start date and a duration in weeks, then a focus (finger Strength or Endurance); only then one week appears as a table of days by Finger training and Conditioning, each cell with its own exercises. The week repeats for every week and is written into the calendar as planned sessions.
+- Plan a training cycle: first a start date and a duration in weeks, then a focus (finger Strength or Endurance); only then one week appears as a table of days by Finger training and Conditioning, each cell with its own exercises, picked from the library without editing sets, reps or kg (they come from the last logged values, else library defaults, and can be changed per day afterwards). The week repeats for every week and is written into the calendar as planned sessions.
 - Edit any single day's plan in the day panel; mark a plan Done to log it in one click.
 - Planned days show a bar in the activity colour along the bottom of the cell; past plans not done read as missed.
 
 ## Exercise library (added 2026-11-24)
 - A library of exercises per activity, starting with strength: half crimp lift, talon grip lift, roller lift.
 - Each library exercise has default sets, reps and weight (kg).
+- The library is organised by category: Finger training (Strength, Endurance) and Conditioning (Strength: pull-ups, biceps curls; Endurance: wrist twists). Each exercise appears once, under the activity it trains; conditioning was three activities (pull-ups, biceps curls, wrist twists) until 2026-11-25. Climbing and bouldering have no library and no exercise list (added 2026-11-25).
+- The Assessments button in the header shows logged assessment results, by category and activity: Fingers (Strength, Endurance) and Conditioning (Strength), newest first, each with its date (which opens the day) and values. Assessments have no library of their own; they use the exercises of the activity they test, with their own history of last values (added 2026-11-25).
 - Add exercises to a logged session or a day's plan; defaults fill in and can be changed for that day. Done copies planned exercises into the log.
 - Each planned day of a cycle gets its own copy of that weekday's exercises.
 
@@ -32,16 +34,18 @@ One person (the owner), on a desktop browser. No accounts, no sharing.
 - Planning a session on a day (the Plan buttons in the day panel, one per activity) copies the exercises, sets, reps and kg of the most recent logged session of that type before that day.
 - Adding a single exercise to a plan, a log or a cycle pattern starts from the last logged values of that exercise (library defaults if never logged).
 - Every exercise row shows its last logged values ("Last: 4 × 5 · 18.5 kg") so the next step is easy to set.
+- Finger strength training is the exception for weight: plans, single adds and cycle exercises take 80% of the load reached in the latest finger strength assessment of that lift before the day, rounded up to a whole kg, when that assessment is newer than the last session with the lift; sets and reps still come from the last session (added 2026-11-25).
+- Planning strength training (finger or conditioning) prefills each weight 1 kg above the last weight used, and the plan shows the step in green ("+1 kg") under the kg field; it follows the field if changed and hides when the weight is not above the last one. Logs and cycles keep the last weight (added 2026-11-25).
 
 ## Multi-day selection (added 2026-11-24)
-- Selection mode, started with Cmd/Ctrl-click or Shift-click on a day: the day already open in the panel is picked too (Shift-click makes a range from it); then click to pick days, Shift-click for a range, a month name for the whole month.
-- While days are picked, the side panel becomes a bulk panel: "Log a session on N days" (picked days up to today) and "Plan a session on N days" (picked days from tomorrow), each a closed accordion with the activity categories. Picking an activity adds it to every eligible day at once (confirmed; plans copy the last logged session of that type), skips days that already have it, and shows Undo in the toast.
-- Delete all planned sessions on the picked days in one step (logged sessions stay), with Undo.
+- Selection mode, started with Cmd/Ctrl-click or Shift-click on a day: the day the user opened in the panel is picked too (Shift-click makes a range from it), but not today when it is only shown on start (changed 2026-11-25); then click to pick days, Shift-click for a range (picking a whole month by its name was removed 2026-11-25).
+- While days are picked, the side panel becomes a bulk panel: "Planning on N days" (picked days from tomorrow) then "Logging on N days" (picked days up to today), each with closed Training, Climbing and Assessment accordions holding the activity categories. Logging an activity adds it to every eligible day at once (confirmed, no details). Planning an activity with library exercises opens a draft in the add box, prefilled from the last logged session of that type (strength 1 kg up), to choose and adjust exercises; "Plan on N days" then plans it, confirmed, on every eligible day, with strength weights 1 kg heavier on each later day (33.5, 34.5, 35.5 kg) (changed 2026-11-25); climbing and bouldering are planned at once. Days that already have the activity are skipped, and Undo shows in the toast.
+- Delete all planned sessions on the picked days in one step (logged sessions and unconfirmed drafts stay), with Undo.
 
 ## Plan, confirm, log, confirm (added 2026-11-24)
 1. Plan a session: pick an activity and its details open in the same box (back arrow to choose again, which drops the draft); a draft plan, prefilled from the last session of that type; edit the exercises.
-2. Confirm plan: it becomes Planned, read-only, moves from the Planning section to the Logging section, and shows in the year view.
-3. Log session (on today or a past day): planned sessions, e.g. from the training cycle, come first in Logging, with other logging tucked in a "Log another session" accordion below; a draft log prefilled from the plan; adjust it to what was actually done and add notes.
+2. Confirm plan: it becomes Planned, read-only, and shows in the year view. It stays in the Planning section until its day comes; from that day on it sits in the Logging section, waiting to be logged (changed 2026-11-25).
+3. Log session (on today or a past day): planned sessions, e.g. from the training cycle, come first in Logging, with other logging below in closed Training, Climbing and Assessment accordions; a draft log prefilled from the plan; adjust it to what was actually done and add notes.
    Or move it: "‹ Mon" and "Wed ›" move a confirmed plan, with its exercises, one day earlier or later (Undo in the toast). Each is offered only when its target day is tomorrow or later, so today's plan can only move ahead and a plan can't be moved onto today or into the past.
 4. Confirm log: it becomes Logged, read-only, and the day turns solid in the year view.
 Any confirmed card can be reopened with Edit (it leaves the year view until confirmed again). Logging without a plan follows the same draft then confirm steps. Cycles add confirmed plans directly.

@@ -7,6 +7,8 @@ import {
   addPlan,
   addPlanFromLast,
   addSession,
+  removeSession,
+  removePlan,
   applyCycle,
   completePlan,
   confirmPlan,
@@ -16,6 +18,7 @@ import {
   editPlan,
   editSession,
   entriesOf,
+  entryForDay,
   entryName,
   exercisesFor,
   isPlanDone,
@@ -34,11 +37,10 @@ import {
   bulkLog,
   bulkPlan,
   removeAdded,
-  addResult,
-  lastResultBefore,
-  removeResult,
-  resultsOf,
-  updateResult,
+  lastEntryBefore,
+  restoreWeights,
+  resultsFor,
+  trainingWeight,
 } from './store.svelte'
 
 // No localStorage in the test runner: the store starts empty with the seed library.
@@ -81,25 +83,35 @@ describe('exercise library', () => {
 describe('cycles with exercises', () => {
   it('puts each exercise on the plan of its own activity, with fresh ids', () => {
     const [roller] = exercisesFor('strength').slice(-1)
-    const climbLib = addExercise('climb-indoor')
+    const pullLib = addExercise('cond-strength')
     const entry = { ...entryFrom(roller), sets: 5, weight: 35 }
-    const climbEntry = entryFrom(exercisesFor('climb-indoor')[0])
+    const pullEntry = entryFrom(exercisesFor('cond-strength').find((x) => x.id === pullLib)!)
     const week = blankWeek()
-    week[2] = { types: ['strength', 'climb-indoor'], note: 'Fingers then board', exercises: [entry, climbEntry] }
+    week[2] = { types: ['strength', 'cond-strength'], note: 'Fingers then pull-ups', exercises: [entry, pullEntry] }
     const days = expandCycle('2027-02-01', [week], 2)
     applyCycle(days, { from: '2027-02-01', to: '2027-02-14', replace: true, name: 'Test' })
 
     for (const iso of ['2027-02-03', '2027-02-10']) {
-      const [strength, climb] = plansOn(iso)
+      const [strength, pull] = plansOn(iso)
       expect(strength.type).toBe('strength')
       expect(strength.exercises).toHaveLength(1)
       expect(strength.exercises![0]).toMatchObject({ exerciseId: roller.id, sets: 5, reps: 5, weight: 35 })
       expect(strength.exercises![0].id).not.toBe(entry.id)
-      expect(climb.exercises![0].exerciseId).toBe(climbLib)
+      expect(pull.exercises![0].exerciseId).toBe(pullLib)
     }
     expect(plansOn('2027-02-03')[0].exercises![0].id).not.toBe(plansOn('2027-02-10')[0].exercises![0].id)
-    removeExercise(climbLib)
+    removeExercise(pullLib)
   })
+})
+
+describe('library groups', () => {
+  it('offers no library exercises for climbing and bouldering', () => {
+    const id = addExercise('boulder-indoor')
+    expect(exercisesFor('boulder-indoor')).toEqual([])
+    expect(exercisesFor('climb-outdoor')).toEqual([])
+    removeExercise(id)
+  })
+
 })
 
 describe('bulk plan delete', () => {
@@ -121,6 +133,15 @@ describe('bulk plan delete', () => {
     expect(plansOn('2027-03-01').map((p) => p.note)).toEqual(['a', 'b'])
     expect(plansOn('2027-03-02').map((p) => p.note)).toEqual(['c'])
   })
+
+  it('leaves drafts alone: they are not planned yet', () => {
+    const draft = addPlanFromLast('2027-04-01', 'strength')
+    addPlan('2027-04-01', 'climb-indoor')
+    expect(countPlans(['2027-04-01'])).toBe(1)
+    removePlansOn(['2027-04-01'])
+    expect(plansOn('2027-04-01').map((p) => p.id)).toEqual([draft])
+    removePlan('2027-04-01', draft)
+  })
 })
 
 describe('planning from the last session', () => {
@@ -137,7 +158,7 @@ describe('planning from the last session', () => {
     updateExercise(liftC, { name: 'Lift C', sets: 2, reps: 8, weight: 12.5 })
   })
 
-  it('prefills a new plan with the last logged session of that type', () => {
+  it('prefills a new plan with the last logged session of that type, strength 1 kg heavier', () => {
     // Two logged strength sessions; the later one should win.
     const older = addSession('2028-01-03', 'strength')
     addEntry({ kind: 'session', iso: '2028-01-03', id: older }, liftA)
@@ -156,13 +177,13 @@ describe('planning from the last session', () => {
     const plan = plansOn('2028-01-10').find((p: Plan) => p.id === planId)!
     expect(plan.basedOn).toBe('2028-01-06')
     expect(plan.exercises!.map((e) => [e.exerciseId, e.sets, e.reps, e.weight])).toEqual([
-      [liftA, 5, 4, 21],
-      [liftB, 3, 5, 40],
+      [liftA, 5, 4, 22],
+      [liftB, 3, 5, 41],
     ])
     expect(plan.exercises![0].id).not.toBe(e1)
 
     // Editing the plan leaves the logged session as it was.
-    updateEntry({ kind: 'plan', iso: '2028-01-10', id: planId }, plan.exercises![0].id, { weight: 22 })
+    updateEntry({ kind: 'plan', iso: '2028-01-10', id: planId }, plan.exercises![0].id, { weight: 23 })
     expect(entriesOf(owner)[0].weight).toBe(21)
   })
 
@@ -172,8 +193,38 @@ describe('planning from the last session', () => {
     addEntry(plan, liftA)
     addEntry(plan, liftC)
     const [a, c] = entriesOf(plan)
-    expect([a.sets, a.reps, a.weight]).toEqual([5, 4, 21])
+    // Planned strength goes 1 kg above the last weight; never-logged exercises keep their defaults.
+    expect([a.sets, a.reps, a.weight]).toEqual([5, 4, 22])
     expect([c.sets, c.reps, c.weight]).toEqual([2, 8, 12.5])
+
+    // A log and a cycle pattern start from the last weight as it was.
+    const log = { kind: 'session' as const, iso: '2028-01-12', id: addSession('2028-01-12', 'strength', { draft: true }) }
+    addEntry(log, liftA)
+    expect(entriesOf(log)[0].weight).toBe(21)
+    expect(entryForDay(liftA, '2028-01-12')?.weight).toBe(21)
+    removeSession('2028-01-12', log.id)
+  })
+
+  it('steps conditioning strength plans up too, but not endurance or empty weights', () => {
+    const [pullUps] = exercisesFor('cond-strength')
+    const [wrist] = exercisesFor('cond-endurance')
+    const s = { kind: 'session' as const, iso: '2028-02-01', id: addSession('2028-02-01', 'cond-strength') }
+    updateEntry(s, addEntry(s, pullUps.id)!, { weight: 7.5 })
+    const e = { kind: 'session' as const, iso: '2028-02-01', id: addSession('2028-02-01', 'cond-endurance') }
+    updateEntry(e, addEntry(e, wrist.id)!, { weight: 5 })
+
+    const planned = (iso: string, type: 'cond-strength' | 'cond-endurance') => {
+      const id = addPlanFromLast(iso, type)
+      return plansOn(iso).find((p) => p.id === id)!
+    }
+    const strength = planned('2028-02-03', 'cond-strength')
+    expect(strength.exercises![0].weight).toBe(8.5)
+    const endurance = planned('2028-02-03', 'cond-endurance')
+    expect(endurance.exercises![0].weight).toBe(5)
+
+    updateEntry(s, entriesOf(s)[0].id, { weight: null })
+    const bodyweight = planned('2028-02-04', 'cond-strength')
+    expect(bodyweight.exercises![0].weight).toBeNull()
   })
 
   it('starts empty when there is no earlier session', () => {
@@ -245,30 +296,88 @@ describe('moving a plan', () => {
   })
 })
 
-describe('finger strength assessment', () => {
-  it('starts with a grip row and records a load per grip', () => {
-    const iso = '2029-09-03'
-    const id = addSession(iso, 'assess-strength', { draft: true })
-    const [first] = resultsOf(iso, id)
-    expect(first.grip).toBe('half-crimp-lift')
-    expect(first.kg).toBeNull()
-
-    updateResult(iso, id, first.id, { kg: 42.5 })
-    const second = addResult(iso, id)!
-    expect(resultsOf(iso, id).find((r) => r.id === second)?.grip).toBe('talon-grip-lift')
-    removeResult(iso, id, second)
-    expect(resultsOf(iso, id)).toHaveLength(1)
-
-    // Drafts do not count as the last value; confirmed logs do.
-    expect(lastResultBefore('2029-09-10', 'half-crimp-lift')).toBeUndefined()
-    confirmSession(iso, id)
-    expect(lastResultBefore('2029-09-10', 'half-crimp-lift')).toEqual({ iso, kg: 42.5 })
-    expect(lastResultBefore('2029-09-10', 'roller-lift')).toBeUndefined()
+describe('assessments', () => {
+  it('use the exercises of the activity they test', () => {
+    expect(exercisesFor('assess-strength')).toEqual(exercisesFor('strength'))
+    expect(exercisesFor('assess-endurance')).toEqual(exercisesFor('endurance'))
+    expect(exercisesFor('assess-cond-strength')).toEqual(exercisesFor('cond-strength'))
   })
 
-  it('gives other activities no grip rows', () => {
-    const id = addSession('2029-09-04', 'assess-endurance')
-    expect(resultsOf('2029-09-04', id)).toEqual([])
+  it('record finger strength as 1 × 1 at a load, with history apart from training', () => {
+    const [halfCrimp] = exercisesFor('strength')
+    const train = { kind: 'session' as const, iso: '2029-09-02', id: addSession('2029-09-02', 'strength') }
+    updateEntry(train, addEntry(train, halfCrimp.id)!, { sets: 4, reps: 6, weight: 20 })
+
+    const iso = '2029-09-03'
+    const test = { kind: 'session' as const, iso, id: addSession(iso, 'assess-strength', { draft: true }) }
+    const entryId = addEntry(test, halfCrimp.id)!
+    expect(entriesOf(test)[0]).toMatchObject({ sets: 1, reps: 1, weight: null })
+    updateEntry(test, entryId, { weight: 42.5 })
+
+    // Drafts do not count; training and assessment values stay apart.
+    expect(lastEntryBefore('2029-09-10', halfCrimp.id, 'assess-strength')).toBeUndefined()
+    confirmSession(iso, test.id)
+    expect(lastEntryBefore('2029-09-10', halfCrimp.id, 'assess-strength')?.entry.weight).toBe(42.5)
+    expect(lastEntryBefore('2029-09-10', halfCrimp.id, 'strength')?.entry.weight).toBe(20)
+
+    // A later training session keeps its sets and reps but trains at 80% of the test (34 kg).
+    const next = { kind: 'session' as const, iso: '2029-09-05', id: addSession('2029-09-05', 'strength') }
+    addEntry(next, halfCrimp.id)
+    expect(entriesOf(next)[0]).toMatchObject({ sets: 4, reps: 6, weight: 34 })
+
+    // A plan before any session since the test takes the 80% as it is.
+    const first = addPlanFromLast('2029-09-04', 'strength')
+    expect(plansOn('2029-09-04').find((p) => p.id === first)!.exercises![0]).toMatchObject({ sets: 4, reps: 6, weight: 34 })
+    // Once trained at that weight, plans step it up by 1 kg; the cycle's single adds keep it.
+    const planId = addPlanFromLast('2029-09-06', 'strength')
+    expect(plansOn('2029-09-06').find((p) => p.id === planId)!.exercises![0]).toMatchObject({ sets: 4, reps: 6, weight: 35 })
+    expect(entryForDay(halfCrimp.id, '2029-09-06')).toMatchObject({ sets: 4, reps: 6, weight: 34 })
+    // Before the test, the training values stand.
+    expect(entryForDay(halfCrimp.id, '2029-09-03')).toMatchObject({ weight: 20 })
+  })
+
+  it('round 80% of the load up to a whole kg', () => {
+    expect(trainingWeight(42.5)).toBe(34)
+    expect(trainingWeight(43)).toBe(35)
+    expect(trainingWeight(40)).toBe(32)
+    expect(trainingWeight(0.5)).toBe(1)
+  })
+
+  it('set the library weight of each tested lift to 80% when confirmed, unless a later test exists', () => {
+    const [, talon, roller] = exercisesFor('strength')
+    const log = (iso: string, kg: Record<string, number>) => {
+      const o = { kind: 'session' as const, iso, id: addSession(iso, 'assess-strength', { draft: true }) }
+      for (const [id, w] of Object.entries(kg)) updateEntry(o, addEntry(o, id)!, { weight: w })
+      return o
+    }
+    // Library items are live: read values before they change.
+    const before = talon.weight
+    const rollerFrom = roller.weight
+
+    const later = log('2031-05-10', { [roller.id]: 30 })
+    expect(confirmSession(later.iso, later.id)).toEqual([{ id: roller.id, name: roller.name, from: rollerFrom, to: 24 }])
+
+    // An older test only updates lifts without a later result.
+    const older = log('2031-05-01', { [talon.id]: 50, [roller.id]: 40 })
+    const changes = confirmSession(older.iso, older.id)
+    expect(changes.map((c) => [c.name, c.to])).toEqual([[talon.name, 40]])
+    expect(exercisesFor('strength').find((x) => x.id === roller.id)!.weight).toBe(24)
+
+    restoreWeights(changes)
+    expect(exercisesFor('strength').find((x) => x.id === talon.id)!.weight).toBe(before)
+
+    // Other assessments and training logs leave the library alone.
+    const pull = exercisesFor('cond-strength')[0]
+    const cond = { kind: 'session' as const, iso: '2031-05-02', id: addSession('2031-05-02', 'assess-cond-strength', { draft: true }) }
+    updateEntry(cond, addEntry(cond, pull.id)!, { weight: 20 })
+    expect(confirmSession(cond.iso, cond.id)).toEqual([])
+  })
+
+  it('lists confirmed results of a type, newest first', () => {
+    addSession('2029-10-01', 'assess-endurance', { notes: 'older' })
+    addSession('2029-10-08', 'assess-endurance', { notes: 'newer' })
+    addSession('2029-10-09', 'assess-endurance', { notes: 'draft', draft: true })
+    expect(resultsFor('assess-endurance').map((r) => r.session.notes)).toEqual(['newer', 'older'])
   })
 })
 
@@ -277,8 +386,8 @@ describe('bulk plan and log', () => {
   const days = ['2030-03-04', '2030-03-05', '2030-03-06', '2030-03-07', '2030-03-08']
 
   it('logs on today and earlier, plans from tomorrow, and skips days that already have it', () => {
-    addSession('2030-03-05', 'pull-ups')
-    const logged = bulkLog(days, 'pull-ups', today)
+    addSession('2030-03-05', 'cond-strength')
+    const logged = bulkLog(days, 'cond-strength', today)
     expect(logged.map((a) => a.iso)).toEqual(['2030-03-04', '2030-03-06'])
     expect(sessionsOn('2030-03-04')[0].draft).toBeUndefined()
 
@@ -286,6 +395,27 @@ describe('bulk plan and log', () => {
     expect(planned.map((a) => a.iso)).toEqual(['2030-03-07', '2030-03-08'])
     expect(plansOn('2030-03-07')[0].draft).toBeUndefined()
     expect(bulkPlan(days, 'strength', today)).toEqual([])
+
+    // Exercises chosen in the bulk panel: each day gets its own copy, strength 1 kg heavier per day.
+    const [halfCrimp] = exercisesFor('strength')
+    const chosen = [
+      { id: 'x', exerciseId: halfCrimp.id, name: 'Half crimp lift', sets: 5, reps: 3, weight: 30 },
+      { id: 'y', exerciseId: halfCrimp.id, name: 'Bodyweight', sets: 3, reps: 5, weight: null },
+    ]
+    const own = bulkPlan(days, 'cond-strength', today, chosen, 1)
+    expect(own.map((a) => a.iso)).toEqual(['2030-03-07', '2030-03-08'])
+    const [a, b] = own.map((x) => plansOn(x.iso).find((p) => p.id === x.id)!.exercises!)
+    expect(a.map((e) => e.weight)).toEqual([31, null])
+    expect(b.map((e) => e.weight)).toEqual([32, null])
+    expect(a[0]).toMatchObject({ sets: 5, reps: 3 })
+    expect(a[0].id).not.toBe(b[0].id)
+    expect(a[0].id).not.toBe('x')
+    removeAdded(own)
+
+    // Endurance keeps the chosen weights on every day.
+    const flat = bulkPlan(days, 'endurance', today, chosen)
+    expect(flat.map((x) => plansOn(x.iso).find((p) => p.id === x.id)!.exercises![0].weight)).toEqual([30, 30])
+    removeAdded(flat)
 
     removeAdded([...logged, ...planned])
     expect(sessionsOn('2030-03-04')).toEqual([])

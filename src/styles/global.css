@@ -260,8 +260,15 @@ body {
   font-weight: var(--weight-semibold);
 }
 
+/* The Training, Climbing and Assessment accordions, stacked. */
+.panel .accordions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 /*
- * Accordion ("Log a session", "Plan another session"...): closed, it is already
+ * Accordion (Training, Climbing, Assessment): closed, it is already
  * the light grey box with just its toggle; opened, the categories appear inside.
  * Block, not flex: a closed <details> keeps an empty content slot that a flex gap would count.
  */

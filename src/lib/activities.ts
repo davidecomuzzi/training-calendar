@@ -3,17 +3,15 @@
 export type ActivityType =
   | 'strength'
   | 'endurance'
-  | 'pull-ups'
-  | 'biceps-curls'
-  | 'wrist-twists'
+  | 'cond-strength'
+  | 'cond-endurance'
   | 'climb-indoor'
   | 'climb-outdoor'
   | 'boulder-indoor'
   | 'boulder-outdoor'
   | 'assess-strength'
   | 'assess-endurance'
-  | 'assess-pull-ups'
-  | 'assess-biceps-curls'
+  | 'assess-cond-strength'
 
 export type GroupId = 'training' | 'climbing' | 'assessment'
 
@@ -28,23 +26,23 @@ export interface Activity {
   option: string
   /** Toggle label in the cycle dialog. */
   short: string
+  /** Assessments: the training activity they test, whose library exercises they use. */
+  tests?: ActivityType
 }
 
 /** Canonical order: training first, then assessments, grouped by category. */
 export const ACTIVITIES: readonly Activity[] = [
   { type: 'strength', category: 'finger', label: 'Finger strength', option: 'Strength', short: 'Str' },
   { type: 'endurance', category: 'finger', label: 'Finger endurance', option: 'Endurance', short: 'End' },
-  { type: 'pull-ups', category: 'conditioning', label: 'Pull-ups', option: 'Pull-ups', short: 'Pull' },
-  { type: 'biceps-curls', category: 'conditioning', label: 'Biceps curls', option: 'Biceps curls', short: 'Curl' },
-  { type: 'wrist-twists', category: 'conditioning', label: 'Wrist twists', option: 'Wrist twists', short: 'Wrist' },
+  { type: 'cond-strength', category: 'conditioning', label: 'Conditioning strength', option: 'Strength', short: 'Str' },
+  { type: 'cond-endurance', category: 'conditioning', label: 'Conditioning endurance', option: 'Endurance', short: 'End' },
   { type: 'climb-indoor', category: 'sport', label: 'Indoor climbing', option: 'Indoor', short: 'In' },
   { type: 'climb-outdoor', category: 'sport', label: 'Outdoor climbing', option: 'Outdoor', short: 'Out' },
   { type: 'boulder-indoor', category: 'boulder', label: 'Indoor bouldering', option: 'Indoor', short: 'In' },
   { type: 'boulder-outdoor', category: 'boulder', label: 'Outdoor bouldering', option: 'Outdoor', short: 'Out' },
-  { type: 'assess-strength', category: 'assess-finger', label: 'Finger strength assessment', option: 'Strength', short: 'Str' },
-  { type: 'assess-endurance', category: 'assess-finger', label: 'Finger endurance assessment', option: 'Endurance', short: 'End' },
-  { type: 'assess-pull-ups', category: 'assess-conditioning', label: 'Pull-ups assessment', option: 'Pull-ups', short: 'Pull' },
-  { type: 'assess-biceps-curls', category: 'assess-conditioning', label: 'Biceps curls assessment', option: 'Biceps curls', short: 'Curl' },
+  { type: 'assess-strength', category: 'assess-finger', label: 'Finger strength assessment', option: 'Strength', short: 'Str', tests: 'strength' },
+  { type: 'assess-endurance', category: 'assess-finger', label: 'Finger endurance assessment', option: 'Endurance', short: 'End', tests: 'endurance' },
+  { type: 'assess-cond-strength', category: 'assess-conditioning', label: 'Conditioning strength assessment', option: 'Strength', short: 'Str', tests: 'cond-strength' },
 ]
 
 export interface Category {
@@ -54,7 +52,7 @@ export interface Category {
   activities: Activity[]
 }
 
-/** Categories in order, each with its activities. A one-activity category shows just that activity. */
+/** Categories in order, each with its activities. */
 export const CATEGORIES: readonly Category[] = (
   [
     ['finger', 'training', 'Finger training'],
@@ -85,7 +83,39 @@ export const GROUPS: readonly Group[] = (
   return { id, label, categories, activities: categories.flatMap((c) => c.activities) }
 })
 
-export const ACTIVITY_LABEL = Object.fromEntries(ACTIVITIES.map((a) => [a.type, a.label])) as Record<
+/** The group each activity belongs to (Training, Climbing or Assessment). */
+export const GROUP_OF = Object.fromEntries(
+  GROUPS.flatMap((g) => g.activities.map((a) => [a.type, g.id])),
+) as Record<ActivityType, GroupId>
+
+const TESTS = Object.fromEntries(ACTIVITIES.filter((a) => a.tests).map((a) => [a.type, a.tests])) as Partial<
+  Record<ActivityType, ActivityType>
+>
+
+/**
+ * The training activity whose library exercises `type` uses: itself for training,
+ * the tested activity for assessments (a finger strength assessment uses the finger
+ * strength lifts), none for climbing and bouldering.
+ */
+export function libraryType(type: ActivityType): ActivityType | undefined {
+  if (GROUP_OF[type] === 'training') return type
+  return TESTS[type]
+}
+
+/** Kg added to the last weight used when a strength training session is planned. */
+export const PLAN_STEP_KG = 1
+
+/** Strength training (finger and conditioning): plans step the weight up by `PLAN_STEP_KG`. */
+export function progresses(type: ActivityType): boolean {
+  return type === 'strength' || type === 'cond-strength'
+}
+
+/** Finger strength assessments record only the load: one set of one rep, kg entered. */
+export function kgOnly(type: ActivityType): boolean {
+  return type === 'assess-strength'
+}
+
+export const ACTIVITY_LABEL =Object.fromEntries(ACTIVITIES.map((a) => [a.type, a.label])) as Record<
   ActivityType,
   string
 >
@@ -94,14 +124,20 @@ export const ACTIVITY_TYPES = new Set<string>(ACTIVITIES.map((a) => a.type))
 
 /**
  * Types renamed in later versions: version 3 had a single "climb" (now outdoor
- * climbing); "conditioning" was one activity before it became the
- * Pull-ups / Biceps curls / Wrist twists category, so old entries become pull-ups
- * (the same for the conditioning assessment).
+ * climbing). Conditioning was one activity, then (versions 5 and 6) one activity
+ * per exercise; from version 7 it is Strength (pull-ups, biceps curls) and
+ * Endurance (wrist twists), with the exercises in the library. The same for the
+ * conditioning assessment, which only has Strength.
  */
 export const LEGACY_TYPES: Record<string, ActivityType> = {
   climb: 'climb-outdoor',
-  conditioning: 'pull-ups',
-  'assess-conditioning': 'assess-pull-ups',
+  conditioning: 'cond-strength',
+  'pull-ups': 'cond-strength',
+  'biceps-curls': 'cond-strength',
+  'wrist-twists': 'cond-endurance',
+  'assess-conditioning': 'assess-cond-strength',
+  'assess-pull-ups': 'assess-cond-strength',
+  'assess-biceps-curls': 'assess-cond-strength',
 }
 
 /** Sort types into canonical order and drop duplicates. */

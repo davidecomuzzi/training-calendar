@@ -1,23 +1,9 @@
 <script lang="ts">
   // One card for both faces of a training: a plan and a logged session.
   // Draft: editable, dashed, with a Confirm action. Confirmed: read-only summary.
-  import { ACTIVITY_LABEL, type ActivityType } from '../lib/activities'
-  import {
-    addEntry,
-    addResult,
-    entriesOf,
-    entryName,
-    exercisesFor,
-    removeEntry,
-    removeResult,
-    resultsOf,
-    updateEntry,
-    updateResult,
-    type EntryOwner,
-  } from '../lib/store.svelte'
-  import { GRIP_LABEL, measuresGrips } from '../lib/grips'
+  import { ACTIVITY_LABEL, kgOnly, type ActivityType } from '../lib/activities'
+  import { addEntry, entriesOf, entryName, exercisesFor, removeEntry, updateEntry, type EntryOwner } from '../lib/store.svelte'
   import ExerciseList from './ExerciseList.svelte'
-  import GripResults from './GripResults.svelte'
   import Icon from './Icon.svelte'
 
   interface Action {
@@ -36,10 +22,8 @@
     draft: boolean
     /** Solid marker (done) instead of the planned outline marker. */
     solid: boolean
-    /** Short status beside the activity, e.g. "Planned", "Logged"; empty for drafts. */
+    /** Status worth showing beside the activity, e.g. "Missed"; empty otherwise (the section and marker already say planned or logged). */
     status: string
-    /** Extra muted detail after the status, e.g. a cycle name. */
-    detail?: string
     /** Notes text, for logged sessions; omit for plans. */
     notes?: string
     onnotes?: (value: string) => void
@@ -55,17 +39,17 @@
     embedded?: boolean
   }
 
-  let { owner, type, draft, solid, status, detail, notes, onnotes, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
+  let { owner, type, draft, solid, status, notes, onnotes, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
 
   const label = $derived(ACTIVITY_LABEL[type])
   const what = $derived(owner.kind === 'plan' ? 'planned' : 'logged')
   const entries = $derived(entriesOf(owner))
   const options = $derived(exercisesFor(type))
-  /** Finger strength assessment logs record a load per grip. */
-  const grips = $derived(owner.kind === 'session' && measuresGrips(type))
-  const results = $derived(grips ? resultsOf(owner.iso, owner.id) : [])
+  /** Finger strength assessments show only the load (1 × 1). */
+  const loadOnly = $derived(kgOnly(type))
 
   function summary(sets: number, reps: number, weight: number | null): string {
+    if (loadOnly) return weight !== null ? `${weight} kg` : '–'
     return `${sets} × ${reps}${weight !== null ? ` · ${weight} kg` : ''}`
   }
 </script>
@@ -76,14 +60,13 @@
   class:embedded
   data-card={owner.id}
   style:--accent={`var(--color-${type})`}
-  aria-label={`${label}, ${status || (draft ? 'not confirmed' : '')}`}
+  aria-label={`${label}, ${status ? status.toLowerCase() : draft ? 'not confirmed' : what}`}
 >
   <header class="card-head">
     <span class="marker" class:solid aria-hidden="true"></span>
     <p class="title">
       {label}
       {#if status}<span class="status">{status}</span>{/if}
-      {#if detail}<span class="detail">{detail}</span>{/if}
     </p>
     {#if onedit}
       <button type="button" class="text-btn" onclick={onedit}>Edit</button>
@@ -101,21 +84,14 @@
   </header>
 
   {#if draft}
-    {#if grips}
-      <GripResults
-        {results}
-        before={owner.iso}
-        onadd={() => addResult(owner.iso, owner.id)}
-        onupdate={(id, patch) => updateResult(owner.iso, owner.id, id, patch)}
-        onremove={(id) => removeResult(owner.iso, owner.id, id)}
-      />
-    {/if}
     {#if options.length || entries.length}
       <ExerciseList
         {entries}
         {options}
+        {type}
         context={what}
         before={owner.iso}
+        planned={owner.kind === 'plan'}
         onadd={(x) => addEntry(owner, x)}
         onupdate={(id, patch) => updateEntry(owner, id, patch)}
         onremove={(id) => removeEntry(owner, id)}
@@ -132,16 +108,6 @@
       ></textarea>
     {/if}
   {:else}
-    {#if results.length}
-      <ul class="summary">
-        {#each results as r (r.id)}
-          <li>
-            <span>{GRIP_LABEL[r.grip]}</span>
-            <span class="numbers">{r.kg !== null ? `${r.kg} kg` : '–'}</span>
-          </li>
-        {/each}
-      </ul>
-    {/if}
     {#if entries.length}
       <ul class="summary">
         {#each entries as e (e.id)}
@@ -221,15 +187,10 @@
     font-weight: var(--weight-semibold);
   }
 
-  .status,
-  .detail {
+  .status {
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
     color: var(--color-text-muted);
-  }
-
-  .detail::before {
-    content: '· ';
   }
 
   .summary {

@@ -6,7 +6,7 @@
    */
   import { ACTIVITY_LABEL, CATEGORIES, orderTypes, type ActivityType } from '../lib/activities'
   import { fromISO, todayISO } from '../lib/dates'
-  import type { EntryPatch, ExerciseEntry } from '../lib/exercises'
+  import type { ExerciseEntry } from '../lib/exercises'
   import { cycleEnd, expandCycle, nextMonday, type Pattern } from '../lib/plan'
   import { applyCycle, entryForDay, exerciseType, exercisesFor } from '../lib/store.svelte'
   import ExerciseList from './ExerciseList.svelte'
@@ -63,11 +63,6 @@
     if (!entry) return undefined
     rows[day][column].push(entry)
     return entry.id
-  }
-
-  function updateExercise(day: number, column: Column, entryId: string, patch: EntryPatch) {
-    const e = rows[day][column].find((x) => x.id === entryId)
-    if (e) Object.assign(e, patch)
   }
 
   function removeExercise(day: number, column: Column, entryId: string) {
@@ -172,9 +167,7 @@
                       entries={row[column]}
                       options={options[column]}
                       {context}
-                      before={validStart ? start : undefined}
                       onadd={(x) => addExercise(d, column, x)}
-                      onupdate={(id, patch) => updateExercise(d, column, id, patch)}
                       onremove={(id) => removeExercise(d, column, id)}
                     />
                   {:else}

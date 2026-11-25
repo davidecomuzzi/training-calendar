@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { ACTIVITIES, type ActivityType } from '../lib/activities'
+  import { GROUPS, type Activity, type ActivityType } from '../lib/activities'
   import { parseCount, parseKg } from '../lib/exercises'
   import { addExercise, exercisesFor, removeExercise, updateExercise } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
@@ -11,6 +11,9 @@
   }
 
   let { open, onclose }: Props = $props()
+
+  /** Training categories only: assessments use these exercises, climbing has none. */
+  const categories = GROUPS.find((g) => g.id === 'training')!.categories
 
   let dialog: HTMLDialogElement | undefined = $state()
 
@@ -37,13 +40,106 @@
   }
 </script>
 
+{#snippet activityGroup(a: Activity)}
+  {@const list = exercisesFor(a.type)}
+  <section class="group" aria-labelledby={`group-${a.type}`}>
+    <div class="group-head">
+      <h4 id={`group-${a.type}`}>
+        <span class="swatch" style:background={`var(--color-${a.type})`} aria-hidden="true"></span>
+        {a.option}
+      </h4>
+      <button
+        type="button"
+        class="text-btn"
+        id={`add-${a.type}`}
+        aria-label={`Add ${a.label.toLowerCase()} exercise`}
+        onclick={() => add(a.type)}
+      >
+        + Add exercise
+      </button>
+    </div>
+
+    {#if list.length}
+      <div class="row labels" aria-hidden="true">
+        <span>Name</span>
+        <span>Sets</span>
+        <span>Reps</span>
+        <span>kg</span>
+        <span></span>
+      </div>
+      <ul>
+        {#each list as x (x.id)}
+          {@const label = x.name || 'Untitled exercise'}
+          <li class="row">
+            <input
+              id={`exercise-name-${x.id}`}
+              class="name"
+              type="text"
+              placeholder="Exercise name"
+              aria-label={`${a.label} exercise name`}
+              value={x.name}
+              oninput={(e) => updateExercise(x.id, { name: e.currentTarget.value })}
+            />
+            <input
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="99"
+              aria-label={`${label} default sets`}
+              value={x.sets}
+              oninput={(e) => {
+                const n = parseCount(e.currentTarget.value, 99)
+                if (n !== undefined) updateExercise(x.id, { sets: n })
+              }}
+            />
+            <input
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="999"
+              aria-label={`${label} default reps`}
+              value={x.reps}
+              oninput={(e) => {
+                const n = parseCount(e.currentTarget.value, 999)
+                if (n !== undefined) updateExercise(x.id, { reps: n })
+              }}
+            />
+            <input
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="–"
+              aria-label={`${label} default weight in kg`}
+              value={x.weight ?? ''}
+              oninput={(e) => {
+                const n = parseKg(e.currentTarget.value)
+                if (n !== undefined) updateExercise(x.id, { weight: n })
+              }}
+            />
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={`Delete ${label} from library`}
+              onclick={() => remove(x.id, a.type)}
+            >
+              <Icon name="trash" />
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="empty">No exercises yet.</p>
+    {/if}
+  </section>
+{/snippet}
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog bind:this={dialog} class="library" aria-labelledby="library-title" {onclose} onclick={onBackdropClick}>
   <div class="inner">
     <header class="head">
       <div>
         <h2 id="library-title">Exercise library</h2>
-        <p class="sub">Defaults fill in when you add an exercise to a day. Adjust them per day there.</p>
+        <p class="sub">Defaults fill in when you add an exercise to a day. Assessments use the same exercises.</p>
       </div>
       <button type="button" class="icon-btn" aria-label="Close" onclick={() => dialog?.close()}>
         <Icon name="close" />
@@ -51,90 +147,12 @@
     </header>
 
     <div class="body">
-      {#each ACTIVITIES as a (a.type)}
-        {@const list = exercisesFor(a.type)}
-        <section class="group" aria-labelledby={`group-${a.type}`}>
-          <div class="group-head">
-            <h3 id={`group-${a.type}`}>
-              <span class="swatch" style:background={`var(--color-${a.type})`} aria-hidden="true"></span>
-              {a.label}
-            </h3>
-            <button type="button" class="text-btn" id={`add-${a.type}`} onclick={() => add(a.type)}>
-              + Add exercise
-            </button>
-          </div>
-
-          {#if list.length}
-            <div class="row labels" aria-hidden="true">
-              <span>Name</span>
-              <span>Sets</span>
-              <span>Reps</span>
-              <span>kg</span>
-              <span></span>
-            </div>
-            <ul>
-              {#each list as x (x.id)}
-                {@const label = x.name || 'Untitled exercise'}
-                <li class="row">
-                  <input
-                    id={`exercise-name-${x.id}`}
-                    class="name"
-                    type="text"
-                    placeholder="Exercise name"
-                    aria-label="Exercise name"
-                    value={x.name}
-                    oninput={(e) => updateExercise(x.id, { name: e.currentTarget.value })}
-                  />
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    min="0"
-                    max="99"
-                    aria-label={`${label} default sets`}
-                    value={x.sets}
-                    oninput={(e) => {
-                      const n = parseCount(e.currentTarget.value, 99)
-                      if (n !== undefined) updateExercise(x.id, { sets: n })
-                    }}
-                  />
-                  <input
-                    type="number"
-                    inputmode="numeric"
-                    min="0"
-                    max="999"
-                    aria-label={`${label} default reps`}
-                    value={x.reps}
-                    oninput={(e) => {
-                      const n = parseCount(e.currentTarget.value, 999)
-                      if (n !== undefined) updateExercise(x.id, { reps: n })
-                    }}
-                  />
-                  <input
-                    type="text"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    placeholder="–"
-                    aria-label={`${label} default weight in kg`}
-                    value={x.weight ?? ''}
-                    oninput={(e) => {
-                      const n = parseKg(e.currentTarget.value)
-                      if (n !== undefined) updateExercise(x.id, { weight: n })
-                    }}
-                  />
-                  <button
-                    type="button"
-                    class="icon-btn"
-                    aria-label={`Delete ${label} from library`}
-                    onclick={() => remove(x.id, a.type)}
-                  >
-                    <Icon name="trash" />
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {:else}
-            <p class="empty">No {a.label.toLowerCase()} exercises yet.</p>
-          {/if}
+      {#each categories as c (c.id)}
+        <section class="category" aria-labelledby={`category-${c.id}`}>
+          <h3 id={`category-${c.id}`}>{c.label}</h3>
+          {#each c.activities as a (a.type)}
+            {@render activityGroup(a)}
+          {/each}
         </section>
       {/each}
     </div>
@@ -216,6 +234,27 @@
     overflow-y: auto;
   }
 
+  .category {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  /* Each category below the previous one, set apart by a hairline. */
+  .category + .category {
+    padding-top: var(--space-5);
+    border-top: var(--space-px) solid var(--color-border);
+  }
+
+  h3 {
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
   .group {
     display: flex;
     flex-direction: column;
@@ -229,7 +268,7 @@
     gap: var(--space-2);
   }
 
-  h3 {
+  h4 {
     display: flex;
     align-items: center;
     gap: var(--space-2);

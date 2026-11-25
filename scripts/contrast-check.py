@@ -8,7 +8,7 @@ import json
 import re
 import sys
 
-ACTIVITY_TOKENS = ["strength", "endurance", "pull-ups", "biceps-curls", "wrist-twists", "climb-outdoor", "climb-indoor", "boulder-indoor", "boulder-outdoor", "assess-strength", "assess-endurance", "assess-pull-ups", "assess-biceps-curls"]
+ACTIVITY_TOKENS = ["strength", "endurance", "cond-strength", "cond-endurance", "climb-outdoor", "climb-indoor", "boulder-indoor", "boulder-outdoor", "assess-strength", "assess-endurance", "assess-cond-strength"]
 
 PAIRS = [
     # (foreground, background, minimum ratio, label)
@@ -35,6 +35,9 @@ PAIRS = [
     )
 ] + [
     ("danger", "surface", 4.5, "remove button text"),
+    ("success", "surface", 4.5, "weight step on plan"),
+    ("success", "surface-raised", 4.5, "weight step on raised card"),
+    ("success", "bg", 4.5, "weight step in add box"),
     ("border-strong", "surface", 3.0, "input border on drawer"),
     ("border-strong", "bg", 3.0, "control border on page"),
     ("focus-ring", "bg", 3.0, "focus ring on page"),

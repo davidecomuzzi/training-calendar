@@ -22,7 +22,7 @@
       <span>· {plans} planned {plans === 1 ? 'session' : 'sessions'}</span>
     {:else}
       <strong>Select days</strong>
-      <span>· click days, Shift-click for a range, or a month name</span>
+      <span>· click days, or Shift-click for a range</span>
     {/if}
   </p>
   <div class="actions">

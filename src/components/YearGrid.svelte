@@ -16,12 +16,10 @@
     /** Pick a day; `range` extends from the last picked day. */
     onpick: (iso: string, range: boolean) => void
     /** Pick (or unpick, if all picked) every day of a month. */
-    onpickmonth: (month: number) => void
   }
 
-  let { year, today, focusIso = $bindable(), selecting, picked, current, onopen, onpick, onpickmonth }: Props = $props()
+  let { year, today, focusIso = $bindable(), selecting, picked, current, onopen, onpick }: Props = $props()
 
-  const MONTH_NAMES = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' })
 
   const COLUMNS = 4
   const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -125,19 +123,7 @@
         {#each column as { month, weeks } (month)}
           <div class="row month">
             <!-- One vertical label per month, spanning its rows in the narrow first column. -->
-            {#if selecting}
-              <button
-                type="button"
-                class="month-label month-pick"
-                style:grid-row={`1 / span ${weeks.length}`}
-                aria-label={`Pick all of ${MONTH_NAMES.format(new Date(Date.UTC(2000, month, 1)))}`}
-                onclick={() => onpickmonth(month)}
-              >
-                {MONTHS[month]}
-              </button>
-            {:else}
-              <span class="month-label" style:grid-row={`1 / span ${weeks.length}`} aria-hidden="true">{MONTHS[month]}</span>
-            {/if}
+            <span class="month-label" style:grid-row={`1 / span ${weeks.length}`} aria-hidden="true">{MONTHS[month]}</span>
             {#each weeks as week (week.number)}
               {#each week.days as day, i (i)}
                 {#if day}
@@ -372,35 +358,6 @@
 
   .selecting .day {
     cursor: cell;
-  }
-
-  /* While selecting, the label fills the whole column height so it is an easy target. */
-  .month-pick {
-    align-self: stretch;
-    justify-self: stretch;
-    display: flex;
-    justify-content: flex-end;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-xs);
-    background: none;
-    font-family: inherit;
-    text-decoration: underline;
-    text-underline-offset: var(--space-0-5);
-    cursor: pointer;
-  }
-
-  .month-pick:hover {
-    text-decoration-thickness: var(--space-0-5);
-  }
-
-  .month-pick:active {
-    color: var(--color-text-muted);
-  }
-
-  .month-pick:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: var(--space-0-5);
   }
 
   @media (prefers-reduced-motion: reduce) {

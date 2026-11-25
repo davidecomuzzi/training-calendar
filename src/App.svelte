@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
+  import AssessmentsDialog from './components/AssessmentsDialog.svelte'
   import CycleDialog from './components/CycleDialog.svelte'
   import BulkPanel from './components/BulkPanel.svelte'
   import DayPanel from './components/DayPanel.svelte'
@@ -8,7 +9,7 @@
   import LibraryDialog from './components/LibraryDialog.svelte'
   import SelectionBar from './components/SelectionBar.svelte'
   import YearGrid from './components/YearGrid.svelte'
-  import { addDays, dayOf, todayISO, weeksOfMonth } from './lib/dates'
+  import { addDays, dayOf, todayISO } from './lib/dates'
   import { countPlans, removePlansOn, restorePlans } from './lib/store.svelte'
 
   const today = todayISO()
@@ -20,6 +21,7 @@
   let selected = $state(today)
   let planning = $state(false)
   let library = $state(false)
+  let assessments = $state(false)
   let grid: ReturnType<typeof YearGrid> | undefined = $state()
 
   // Multi-day selection
@@ -34,19 +36,27 @@
     focusIso = y === thisYear ? today : `${y}-01-01`
   }
 
+  /** The panel's day was opened by the user (not just today on start), so a new selection includes it. */
+  let chosen = false
+
   function open(iso: string) {
     focusIso = iso
     selected = iso
+    chosen = true
   }
 
   function pick(iso: string, range: boolean) {
     if (!selecting) {
-      // Starting a selection keeps the day already open in the panel: click one day,
+      // Starting a selection keeps the day the user opened in the panel: click one day,
       // then Cmd-click (or Shift-click for a range) another, and both are picked.
+      // Today, shown on start without a click, is not picked by itself.
       selecting = true
-      picked.add(selected)
-      anchor = selected
-      if (iso === selected) return
+      anchor = null
+      if (chosen) {
+        picked.add(selected)
+        anchor = selected
+        if (iso === selected) return
+      }
     }
     if (range && anchor) {
       const [from, to] = anchor < iso ? [anchor, iso] : [iso, anchor]
@@ -57,16 +67,6 @@
       picked.add(iso)
     }
     anchor = iso
-  }
-
-  function pickMonth(month: number) {
-    const days = weeksOfMonth(year, month).flatMap((w) => w.days.filter((d) => d !== null).map((d) => d!.iso))
-    const all = days.every((d) => picked.has(d))
-    for (const d of days) {
-      if (all) picked.delete(d)
-      else picked.add(d)
-    }
-    anchor = null
   }
 
   function clearPicked() {
@@ -105,6 +105,15 @@
     if (e.key === 'Escape' && selecting && !document.querySelector('dialog[open]')) stopSelecting()
   }
 
+  /** Shows a day from the Assessments results: its year in the grid and the day in the panel. */
+  async function showDay(iso: string) {
+    stopSelecting()
+    year = dayOf(iso).year
+    open(iso)
+    await tick()
+    grid?.focusDay(iso)
+  }
+
   async function cycleApplied(first: string) {
     planning = false
     year = dayOf(first).year
@@ -128,6 +137,7 @@
           <Icon name="chevron-right" />
         </button>
         <button type="button" class="btn" onclick={() => (library = true)}>Exercise library</button>
+        <button type="button" class="btn assessments" onclick={() => (assessments = true)}>Assessments</button>
         <button type="button" class="btn btn-primary plan-cycle" onclick={() => (planning = true)}>
           Plan training cycle
         </button>
@@ -147,7 +157,6 @@
       current={selected}
       onopen={open}
       onpick={pick}
-      onpickmonth={pickMonth}
     />
   </main>
 </div>
@@ -178,6 +187,7 @@
 
 <CycleDialog open={planning} onclose={() => (planning = false)} onapplied={cycleApplied} />
 <LibraryDialog open={library} onclose={() => (library = false)} />
+<AssessmentsDialog open={assessments} onclose={() => (assessments = false)} onopenday={showDay} />
 
 <style>
   /* Year view on the left, day panel always visible on the right. */
@@ -230,6 +240,11 @@
 
   .year-nav .btn {
     margin-inline-start: var(--space-2);
+  }
+
+  /* Exercise library and Assessments sit together as one pair. */
+  .year-nav .btn.assessments {
+    margin-inline-start: 0;
   }
 
   .main {

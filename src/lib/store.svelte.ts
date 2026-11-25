@@ -1,10 +1,9 @@
 // All app data and every action that changes it. Components never touch
 // localStorage directly; each action saves after it mutates.
 
-import { ACTIVITY_TYPES, LEGACY_TYPES, orderTypes, type ActivityType } from './activities'
+import { ACTIVITY_TYPES, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
 import { copyEntries, entryFrom, type EntryPatch, type Exercise, type ExerciseEntry } from './exercises'
 import { addDays, canLog, canPlan } from './dates'
-import { GRIP_IDS, GRIPS, measuresGrips, type GripId, type GripResult } from './grips'
 import type { PlannedDay } from './plan'
 
 export { ACTIVITIES, ACTIVITY_LABEL, CATEGORIES, GROUPS, type ActivityType } from './activities'
@@ -20,8 +19,6 @@ export interface Session {
   /** Not confirmed yet: editable, and not shown or counted in the year view. */
   draft?: boolean
   exercises?: ExerciseEntry[]
-  /** Finger strength assessments: the value reached per grip. */
-  results?: GripResult[]
 }
 
 /** Something that is planned for a day. */
@@ -47,16 +44,16 @@ interface Data {
 }
 
 const STORAGE_KEY = 'training-calendar.v1'
-const VERSION = 6
+const VERSION = 8
 
-/** Starting library, added once when upgrading from a version without one. */
-/** Conditioning exercises, one per conditioning activity (added in version 6). */
+/** Conditioning exercises: pull-ups and biceps curls for strength, wrist twists for endurance (added in version 6). */
 const CONDITIONING_SEED: Omit<Exercise, 'id'>[] = [
-  { name: 'Pull-ups', type: 'pull-ups', sets: 3, reps: 5, weight: null },
-  { name: 'Biceps curls', type: 'biceps-curls', sets: 3, reps: 10, weight: null },
-  { name: 'Wrist twists', type: 'wrist-twists', sets: 3, reps: 10, weight: null },
+  { name: 'Pull-ups', type: 'cond-strength', sets: 3, reps: 5, weight: null },
+  { name: 'Biceps curls', type: 'cond-strength', sets: 3, reps: 10, weight: null },
+  { name: 'Wrist twists', type: 'cond-endurance', sets: 3, reps: 10, weight: null },
 ]
 
+/** Starting library, added once when upgrading from a version without one. */
 const SEED_LIBRARY: Omit<Exercise, 'id'>[] = [
   { name: 'Half crimp lift', type: 'strength', sets: 3, reps: 5, weight: null },
   { name: 'Talon grip lift', type: 'strength', sets: 3, reps: 5, weight: null },
@@ -97,11 +94,23 @@ function isEntry(x: unknown): x is ExerciseEntry {
   )
 }
 
-function isResult(x: unknown): x is GripResult {
-  return isObject(x) && typeof x.id === 'string' && typeof x.grip === 'string' && GRIP_IDS.has(x.grip) && isWeight(x.kg)
+/** Grip ids and names used by finger strength assessments up to version 7, which logged a load per grip. */
+const LEGACY_GRIPS: Record<string, string> = {
+  'half-crimp-lift': 'Half crimp lift',
+  'talon-grip-lift': 'Talon grip lift',
+  'roller-lift': 'Roller lift',
 }
 
-/** Keeps valid exercise entries and grip results; drops a field when none are left. */
+interface LegacyResult {
+  grip: string
+  kg: number | null
+}
+
+function isResult(x: unknown): x is LegacyResult {
+  return isObject(x) && typeof x.grip === 'string' && x.grip in LEGACY_GRIPS && isWeight(x.kg)
+}
+
+/** Keeps valid exercise entries (and version 7 grip results, for migration); drops a field when none are left. */
 function cleanEntries<T extends { exercises?: unknown; results?: unknown }>(item: T): T {
   for (const [key, valid] of [
     ['exercises', isEntry],
@@ -158,6 +167,54 @@ function readByDay<T>(raw: unknown, valid: (x: unknown) => x is T): ByDay<T> {
   return out
 }
 
+/**
+ * Version 8: assessments use the library of the activity they test.
+ * - Library exercises of an assessment type move to the tested activity; one with
+ *   the same name there already takes their place in every entry.
+ * - Grip results on finger strength assessments become exercise entries of the
+ *   finger strength lift with that name (added to the library if missing), 1 × 1 at the load reached.
+ */
+function migrateAssessments(data: Data) {
+  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+  const replaced = new Map<string, string>()
+  const library: Exercise[] = []
+  for (const x of data.library) {
+    const target = libraryType(x.type)
+    if (!target || target === x.type) {
+      library.push(x)
+      continue
+    }
+    const twin = data.library.find((y) => y.type === target && sameName(y.name, x.name))
+    if (twin) replaced.set(x.id, twin.id)
+    else library.push({ ...x, type: target })
+  }
+  data.library = library
+
+  function liftFor(name: string): Exercise {
+    let x = library.find((y) => y.type === 'strength' && sameName(y.name, name))
+    if (!x) {
+      x = { id: crypto.randomUUID(), name, type: 'strength', sets: 3, reps: 5, weight: null }
+      library.push(x)
+    }
+    return x
+  }
+
+  for (const byDay of [data.days, data.plans] as ByDay<Session | Plan>[]) {
+    for (const list of Object.values(byDay)) {
+      for (const item of list) {
+        for (const e of item.exercises ?? []) e.exerciseId = replaced.get(e.exerciseId) ?? e.exerciseId
+        const legacy = item as { results?: LegacyResult[] }
+        for (const r of legacy.results ?? []) {
+          const lift = liftFor(LEGACY_GRIPS[r.grip])
+          ;(item.exercises ??= []).push({ id: crypto.randomUUID(), exerciseId: lift.id, name: lift.name, sets: 1, reps: 1, weight: r.kg })
+        }
+        delete legacy.results
+        if (kgOnly(item.type)) for (const e of item.exercises ?? []) Object.assign(e, { sets: 1, reps: 1 })
+      }
+    }
+  }
+}
+
 function seedLibrary(): Exercise[] {
   return SEED_LIBRARY.map((x) => ({ ...x, id: crypto.randomUUID() }))
 }
@@ -168,6 +225,9 @@ function seedLibrary(): Exercise[] {
  * Version 3 had one "climb" type; version 4 splits climbing, and old climbs become outdoor climbing.
  * Version 5 adds `results` (grip and kg) on finger strength assessments; older files have none.
  * Version 6 adds the conditioning exercises (pull-ups, biceps curls, wrist twists) to older libraries.
+ * Version 7 turns the pull-ups, biceps curls and wrist twists activities into conditioning
+ * strength and endurance (see LEGACY_TYPES); exercises, sessions and plans move with them.
+ * Version 8 drops the separate assessment library and the grip results (see `migrateAssessments`).
  */
 function load(): Data {
   try {
@@ -175,13 +235,15 @@ function load(): Data {
     if (!raw) return { days: {}, plans: {}, library: seedLibrary() }
     const parsed = JSON.parse(raw) as { version?: number; days?: unknown; plans?: unknown; library?: unknown }
     const library = Array.isArray(parsed.library) ? parsed.library.map(upgradeType).filter(isExercise) : seedLibrary()
-    // Before version 6 there were no conditioning exercises: add one for each conditioning activity left empty.
+    // Before version 6 there were no conditioning exercises: add the starting ones that are missing.
     if ((parsed.version ?? 0) < 6 && Array.isArray(parsed.library)) {
       for (const x of CONDITIONING_SEED) {
-        if (!library.some((e) => e.type === x.type)) library.push({ ...x, id: crypto.randomUUID() })
+        if (!library.some((e) => e.type === x.type && e.name === x.name)) library.push({ ...x, id: crypto.randomUUID() })
       }
     }
-    return { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library }
+    const data = { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library }
+    if ((parsed.version ?? 0) < 8) migrateAssessments(data)
+    return data
   } catch {
     return { days: {}, plans: {}, library: seedLibrary() }
   }
@@ -229,12 +291,72 @@ export function typesOn(iso: string): ActivityType[] {
   return orderTypes(confirmedSessionsOn(iso).map((s) => s.type))
 }
 
-/** Confirms a draft log: it becomes a logged session shown in the year view. */
-export function confirmSession(iso: string, id: string) {
-  const s = log.days[iso]?.find((x) => x.id === id)
-  if (!s) return
-  delete s.draft
+/** A library weight set from an assessment, with the value before, so it can be undone. */
+export interface WeightChange {
+  id: string
+  name: string
+  from: number | null
+  to: number
+}
+
+/** Share of the load reached in a finger strength assessment used as the training weight. */
+const TRAINING_SHARE = 0.8
+
+/** 80% of an assessed load, rounded up to a whole kg (42.5 kg gives 34 kg, 43 kg gives 35 kg). */
+export function trainingWeight(kg: number): number {
+  // Round away float noise first: 42.5 × 0.8 is 34.000000000000004, which must stay 34.
+  return Math.ceil(Math.round(kg * TRAINING_SHARE * 1000) / 1000)
+}
+
+/** A confirmed finger strength assessment of this lift after `iso`, with a load. */
+function laterAssessment(iso: string, exerciseId: string): boolean {
+  return Object.keys(log.days).some(
+    (day) =>
+      day > iso &&
+      log.days[day].some(
+        (s) => !s.draft && s.type === 'assess-strength' && s.exercises?.some((e) => e.exerciseId === exerciseId && e.weight !== null),
+      ),
+  )
+}
+
+/**
+ * A finger strength assessment sets each tested lift's library weight to 80% of the
+ * load reached, rounded up, unless a later assessment of that lift exists.
+ */
+function applyAssessment(iso: string, s: Session): WeightChange[] {
+  if (s.type !== 'assess-strength') return []
+  const changes: WeightChange[] = []
+  for (const e of s.exercises ?? []) {
+    const x = log.library.find((y) => y.id === e.exerciseId)
+    if (e.weight === null || !x || laterAssessment(iso, x.id)) continue
+    const to = trainingWeight(e.weight)
+    if (x.weight === to) continue
+    changes.push({ id: x.id, name: x.name, from: x.weight, to })
+    x.weight = to
+  }
+  return changes
+}
+
+/** Undoes library weights set by an assessment. */
+export function restoreWeights(changes: readonly WeightChange[]) {
+  for (const c of changes) {
+    const x = log.library.find((y) => y.id === c.id)
+    if (x) x.weight = c.from
+  }
   save()
+}
+
+/**
+ * Confirms a draft log: it becomes a logged session shown in the year view.
+ * Returns the library weights a finger strength assessment changed (see `applyAssessment`).
+ */
+export function confirmSession(iso: string, id: string): WeightChange[] {
+  const s = log.days[iso]?.find((x) => x.id === id)
+  if (!s) return []
+  delete s.draft
+  const changes = applyAssessment(iso, s)
+  save()
+  return changes
 }
 
 /** Reopens a logged session for editing (it leaves the year view until confirmed again). */
@@ -248,8 +370,6 @@ export function editSession(iso: string, id: string) {
 export function addSession(iso: string, type: ActivityType, extra: Partial<Omit<Session, 'id' | 'type'>> = {}): string {
   const id = crypto.randomUUID()
   const session: Session = { id, type, notes: '', ...extra }
-  // A finger strength assessment starts with one grip row, ready for its value.
-  if (measuresGrips(type) && !session.results?.length) session.results = [newResult([])]
   push(log.days, iso, session)
   save()
   return id
@@ -331,11 +451,18 @@ export function lastSessionBefore(iso: string, type: ActivityType): { iso: strin
   return undefined
 }
 
-/** Most recent logged values for one exercise before `iso`. */
-export function lastEntryBefore(iso: string, exerciseId: string): { iso: string; entry: ExerciseEntry } | undefined {
+/**
+ * Most recent logged values for one exercise before `iso`, in sessions of `type`
+ * (training and its assessment share exercises but not their history).
+ */
+export function lastEntryBefore(
+  iso: string,
+  exerciseId: string,
+  type: ActivityType,
+): { iso: string; entry: ExerciseEntry } | undefined {
   for (const day of loggedDaysBefore(iso)) {
     for (const s of [...log.days[day]].reverse()) {
-      if (s.draft) continue
+      if (s.draft || s.type !== type) continue
       const entry = s.exercises?.find((e) => e.exerciseId === exerciseId)
       if (entry) return { iso: day, entry }
     }
@@ -344,8 +471,39 @@ export function lastEntryBefore(iso: string, exerciseId: string): { iso: string;
 }
 
 /**
+ * Training weight for a finger strength lift on `iso`: 80% of the load reached in
+ * the latest confirmed finger strength assessment of it before that day, if any.
+ */
+export function assessedWeight(iso: string, exerciseId: string): number | undefined {
+  const prev = lastEntryBefore(iso, exerciseId, 'assess-strength')
+  return prev && prev.entry.weight !== null ? trainingWeight(prev.entry.weight) : undefined
+}
+
+/**
+ * Weight to start `entry` from on `iso`. Finger strength training takes 80% of the
+ * latest assessment when that is newer than the last session with the lift (or there
+ * is none). Otherwise plans of strength training add `PLAN_STEP_KG` to the last weight
+ * used; logs and other activities keep it.
+ */
+function withStartWeight(entry: ExerciseEntry, type: ActivityType, iso: string, planned: boolean): ExerciseEntry {
+  const last = lastEntryBefore(iso, entry.exerciseId, type)
+  if (type === 'strength') {
+    const test = lastEntryBefore(iso, entry.exerciseId, 'assess-strength')
+    if (test && test.entry.weight !== null && (!last || test.iso >= last.iso)) {
+      return { ...entry, weight: trainingWeight(test.entry.weight) }
+    }
+  }
+  if (planned && progresses(type) && last && entry.weight !== null) {
+    return { ...entry, weight: Math.round((entry.weight + PLAN_STEP_KG) * 100) / 100 }
+  }
+  return entry
+}
+
+/**
  * Starts a draft plan prefilled with the exercises (sets, reps, kg) of the last
- * logged session of the same type, so progression starts from what was done.
+ * logged session of the same type, so progression starts from what was done:
+ * strength training weights go up by `PLAN_STEP_KG`, and finger strength takes 80% of
+ * the latest assessment instead when it is newer than that session.
  * It shows in the year view once confirmed with `confirmPlan`.
  */
 export function addPlanFromLast(iso: string, type: ActivityType): string {
@@ -353,7 +511,7 @@ export function addPlanFromLast(iso: string, type: ActivityType): string {
   const plan: Plan = { id, type, note: '', draft: true }
   const prev = lastSessionBefore(iso, type)
   if (prev) {
-    plan.exercises = copyEntries(prev.session.exercises!)
+    plan.exercises = copyEntries(prev.session.exercises!).map((e) => withStartWeight(e, type, iso, true))
     plan.basedOn = prev.iso
   }
   push(log.plans, iso, plan)
@@ -434,8 +592,13 @@ export function applyCycle(
 
 // Exercise library
 
+/**
+ * Library exercises offered for `type`: its own for training, those of the tested
+ * activity for assessments, none for climbing and bouldering.
+ */
 export function exercisesFor(type: ActivityType): Exercise[] {
-  return log.library.filter((x) => x.type === type)
+  const own = libraryType(type)
+  return own ? log.library.filter((x) => x.type === own) : []
 }
 
 export function addExercise(type: ActivityType): string {
@@ -481,18 +644,30 @@ export function entriesOf(o: EntryOwner): ExerciseEntry[] {
   return ownerOf(o)?.exercises ?? []
 }
 
-/** Library exercise as an entry, using the last logged values before `iso` if any, else its defaults. */
-export function entryForDay(exerciseId: string, iso: string): ExerciseEntry | undefined {
+/**
+ * Library exercise as an entry for an activity of `type` (default: the exercise's
+ * own), using the last values logged for it in that activity before `iso` if any,
+ * else its defaults; weights follow `withStartWeight` (`planned`: a day's plan, not a log
+ * or a cycle pattern). Finger strength assessments get 1 × 1 and an empty load to fill in.
+ */
+export function entryForDay(
+  exerciseId: string,
+  iso: string,
+  type?: ActivityType,
+  planned = false,
+): ExerciseEntry | undefined {
   const x = log.library.find((e) => e.id === exerciseId)
   if (!x) return undefined
-  const prev = lastEntryBefore(iso, exerciseId)
-  return prev ? { ...prev.entry, id: crypto.randomUUID(), name: x.name } : entryFrom(x)
+  const t = type ?? x.type
+  if (kgOnly(t)) return { ...entryFrom(x), sets: 1, reps: 1, weight: null }
+  const prev = lastEntryBefore(iso, exerciseId, t)
+  return withStartWeight(prev ? { ...prev.entry, id: crypto.randomUUID(), name: x.name } : entryFrom(x), t, iso, planned)
 }
 
-/** Adds a library exercise, prefilled from the last time it was logged (or its defaults). */
+/** Adds a library exercise, prefilled from the last time it was logged (or its defaults); plans step strength up. */
 export function addEntry(o: EntryOwner, exerciseId: string): string | undefined {
   const owner = ownerOf(o)
-  const entry = entryForDay(exerciseId, o.iso)
+  const entry = owner && entryForDay(exerciseId, o.iso, owner.type, o.kind === 'plan')
   if (!owner || !entry) return undefined
   if (owner.exercises) owner.exercises.push(entry)
   else owner.exercises = [entry]
@@ -515,59 +690,17 @@ export function removeEntry(o: EntryOwner, entryId: string) {
   save()
 }
 
-// Grip results (finger strength assessments)
+// Assessment results
 
-function sessionById(iso: string, id: string): Session | undefined {
-  return log.days[iso]?.find((x) => x.id === id)
-}
-
-/** A row for the first grip not used yet (or the first grip). */
-function newResult(used: readonly GripResult[]): GripResult {
-  const taken = new Set(used.map((r) => r.grip))
-  const grip = GRIPS.find((g) => !taken.has(g.id))?.id ?? GRIPS[0].id
-  return { id: crypto.randomUUID(), grip, kg: null }
-}
-
-export function resultsOf(iso: string, sessionId: string): GripResult[] {
-  return sessionById(iso, sessionId)?.results ?? []
-}
-
-/** Adds a grip row; returns its id. */
-export function addResult(iso: string, sessionId: string): string | undefined {
-  const s = sessionById(iso, sessionId)
-  if (!s) return undefined
-  const row = newResult(s.results ?? [])
-  if (s.results) s.results.push(row)
-  else s.results = [row]
-  save()
-  return row.id
-}
-
-export function updateResult(iso: string, sessionId: string, resultId: string, patch: Partial<Omit<GripResult, 'id'>>) {
-  const row = sessionById(iso, sessionId)?.results?.find((r) => r.id === resultId)
-  if (!row) return
-  Object.assign(row, patch)
-  save()
-}
-
-export function removeResult(iso: string, sessionId: string, resultId: string) {
-  const s = sessionById(iso, sessionId)
-  if (!s?.results) return
-  s.results = s.results.filter((r) => r.id !== resultId)
-  if (!s.results.length) delete s.results
-  save()
-}
-
-/** The last value logged for a grip before `iso` (confirmed sessions only). */
-export function lastResultBefore(iso: string, grip: GripId): { iso: string; kg: number } | undefined {
-  for (const day of loggedDaysBefore(iso)) {
-    for (const s of [...log.days[day]].reverse()) {
-      if (s.draft) continue
-      const row = s.results?.find((r) => r.grip === grip && r.kg !== null)
-      if (row && row.kg !== null) return { iso: day, kg: row.kg }
+/** Confirmed logged sessions of an assessment type, newest first. */
+export function resultsFor(type: ActivityType): { iso: string; session: Session }[] {
+  const out: { iso: string; session: Session }[] = []
+  for (const iso of Object.keys(log.days).sort().reverse()) {
+    for (const session of [...log.days[iso]].reverse()) {
+      if (!session.draft && session.type === type) out.push({ iso, session })
     }
   }
-  return undefined
+  return out
 }
 
 // Bulk plan and log (several days picked at once)
@@ -579,16 +712,34 @@ export interface Added {
   id: string
 }
 
+/** Same entries with each weight `steps` × `PLAN_STEP_KG` heavier (empty weights stay empty). */
+function stepUp(list: readonly ExerciseEntry[], steps: number): ExerciseEntry[] {
+  return copyEntries(list).map((e) =>
+    e.weight === null || steps === 0 ? e : { ...e, weight: Math.round((e.weight + steps * PLAN_STEP_KG) * 100) / 100 },
+  )
+}
+
 /**
  * Plans `type` on every picked day that can still be planned and has no plan of
- * that type yet. Each plan is confirmed and prefilled from the last logged
- * session of that type before its day.
+ * that type yet. Each plan is confirmed and gets a copy of `exercises` when given
+ * (chosen in the bulk panel), else the exercises of the last logged session of
+ * that type before its day. Chosen strength exercises step up `PLAN_STEP_KG` per
+ * planned day: the first day gets `firstStep` steps (1 when an earlier day already
+ * has the chosen values), the next one more, and so on.
  */
-export function bulkPlan(days: Iterable<string>, type: ActivityType, today?: string): Added[] {
+export function bulkPlan(
+  days: Iterable<string>,
+  type: ActivityType,
+  today?: string,
+  exercises?: readonly ExerciseEntry[],
+  firstStep = 0,
+): Added[] {
   const out: Added[] = []
+  let step = firstStep
   for (const iso of [...days].sort()) {
     if (!canPlan(iso, today) || plansOn(iso).some((p) => p.type === type)) continue
-    const id = addPlanFromLast(iso, type)
+    const id = exercises ? addPlan(iso, type) : addPlanFromLast(iso, type)
+    if (exercises?.length) updatePlan(iso, id, { exercises: progresses(type) ? stepUp(exercises, step++) : copyEntries(exercises) })
     confirmPlan(iso, id)
     out.push({ kind: 'plan', iso, id })
   }
@@ -616,24 +767,27 @@ export function removeAdded(list: readonly Added[]) {
 
 // Bulk plan edits
 
-/** Number of planned sessions on the given days. */
+/** Number of confirmed planned sessions on the given days (drafts are not planned yet). */
 export function countPlans(days: Iterable<string>): number {
   let n = 0
-  for (const iso of days) n += plansOn(iso).length
+  for (const iso of days) n += plansOn(iso).filter((p) => !p.draft).length
   return n
 }
 
 /**
- * Deletes every plan on the given days (logged sessions stay).
+ * Deletes every confirmed plan on the given days (logged sessions and drafts stay).
  * Returns what was removed so it can be restored with `restorePlans`.
  */
 export function removePlansOn(days: Iterable<string>): ByDay<Plan> {
   const removed: ByDay<Plan> = {}
   for (const iso of days) {
     const list = log.plans[iso]
-    if (!list) continue
-    removed[iso] = $state.snapshot(list) as Plan[]
-    delete log.plans[iso]
+    const gone = list?.filter((p) => !p.draft) ?? []
+    if (!gone.length) continue
+    removed[iso] = $state.snapshot(gone) as Plan[]
+    const kept = list.filter((p) => p.draft)
+    if (kept.length) log.plans[iso] = kept
+    else delete log.plans[iso]
   }
   save()
   return removed
