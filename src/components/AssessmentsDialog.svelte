@@ -1,8 +1,9 @@
 <script lang="ts">
   // Assessment results, by category and activity (Fingers: Strength, Endurance;
   // Conditioning: Strength), newest first. Results are logged in the day panel.
-  import { GROUPS, kgOnly, type ActivityType } from '../lib/activities'
+  import { GROUPS, kgOnly } from '../lib/activities'
   import { fromISO } from '../lib/dates'
+  import { HAND_LABEL, valueLines } from '../lib/exercises'
   import { entryName, resultsFor } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 
@@ -25,11 +26,6 @@
     if (open && !dialog.open) dialog.showModal()
     else if (!open && dialog.open) dialog.close()
   })
-
-  function value(type: ActivityType, sets: number, reps: number, weight: number | null): string {
-    if (kgOnly(type)) return weight !== null ? `${weight} kg` : '–'
-    return `${sets} × ${reps}${weight !== null ? ` · ${weight} kg` : ''}`
-  }
 
   function openDay(iso: string) {
     dialog?.close()
@@ -83,7 +79,17 @@
                             {#each session.exercises as e (e.id)}
                               <li>
                                 <span>{entryName(e)}</span>
-                                <span class="numbers">{value(a.type, e.sets, e.reps, e.weight)}</span>
+                                <span class="numbers">
+                                  {#each valueLines(e, kgOnly(a.type)) as line (line.hand ?? 'both')}
+                                    <span>
+                                      {#if line.hand}
+                                        <span class="hand" aria-hidden="true">{HAND_LABEL[line.hand][0]}</span>
+                                        <span class="sr-only">{HAND_LABEL[line.hand]} hand:</span>
+                                      {/if}
+                                      {line.text}
+                                    </span>
+                                  {/each}
+                                </span>
                               </li>
                             {/each}
                           </ul>
@@ -275,6 +281,19 @@
   .numbers {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  .numbers {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  /* Per hand: "L" / "R" before each hand's line. */
+  .hand {
+    margin-inline-end: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
   }
 
   .notes,

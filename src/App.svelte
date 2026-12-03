@@ -2,6 +2,7 @@
   import { tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import AssessmentsDialog from './components/AssessmentsDialog.svelte'
+  import BackupDialog from './components/BackupDialog.svelte'
   import CycleDialog from './components/CycleDialog.svelte'
   import BulkPanel from './components/BulkPanel.svelte'
   import DayPanel from './components/DayPanel.svelte'
@@ -10,7 +11,7 @@
   import SelectionBar from './components/SelectionBar.svelte'
   import YearGrid from './components/YearGrid.svelte'
   import { addDays, dayOf, todayISO } from './lib/dates'
-  import { countPlans, removePlansOn, restorePlans } from './lib/store.svelte'
+  import { countPlans, removePlansOn, replaceData, restorePlans, type Backup } from './lib/store.svelte'
 
   const today = todayISO()
   const thisYear = dayOf(today).year
@@ -22,6 +23,7 @@
   let planning = $state(false)
   let library = $state(false)
   let assessments = $state(false)
+  let backup = $state(false)
   let grid: ReturnType<typeof YearGrid> | undefined = $state()
 
   // Multi-day selection
@@ -114,6 +116,11 @@
     grid?.focusDay(iso)
   }
 
+  function restored(previous: Backup) {
+    stopSelecting()
+    showUndo(() => replaceData(previous), 'Restored backup')
+  }
+
   async function cycleApplied(first: string) {
     planning = false
     year = dayOf(first).year
@@ -138,6 +145,7 @@
         </button>
         <button type="button" class="btn" onclick={() => (library = true)}>Exercise library</button>
         <button type="button" class="btn assessments" onclick={() => (assessments = true)}>Assessments</button>
+        <button type="button" class="btn" onclick={() => (backup = true)}>Backup</button>
         <button type="button" class="btn btn-primary plan-cycle" onclick={() => (planning = true)}>
           Plan training cycle
         </button>
@@ -188,6 +196,7 @@
 <CycleDialog open={planning} onclose={() => (planning = false)} onapplied={cycleApplied} />
 <LibraryDialog open={library} onclose={() => (library = false)} />
 <AssessmentsDialog open={assessments} onclose={() => (assessments = false)} onopenday={showDay} />
+<BackupDialog open={backup} onclose={() => (backup = false)} onrestored={restored} />
 
 <style>
   /* Year view on the left, day panel always visible on the right. */

@@ -2,7 +2,19 @@
 // localStorage directly; each action saves after it mutates.
 
 import { ACTIVITY_TYPES, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
-import { copyEntries, entryFrom, type EntryPatch, type Exercise, type ExerciseEntry } from './exercises'
+import {
+  copyEntries,
+  entryFrom,
+  isRpe,
+  mapWeights,
+  mirrorWeaker,
+  withoutRpe,
+  type EntryPatch,
+  type Exercise,
+  type ExerciseEntry,
+  type Hand,
+  type HandValues,
+} from './exercises'
 import { addDays, canLog, canPlan } from './dates'
 import type { PlannedDay } from './plan'
 
@@ -44,7 +56,7 @@ interface Data {
 }
 
 const STORAGE_KEY = 'training-calendar.v1'
-const VERSION = 8
+const VERSION = 9
 
 /** Conditioning exercises: pull-ups and biceps curls for strength, wrist twists for endurance (added in version 6). */
 const CONDITIONING_SEED: Omit<Exercise, 'id'>[] = [
@@ -82,6 +94,12 @@ function isExercise(x: unknown): x is Exercise {
   )
 }
 
+const isOptionalRpe = (n: unknown) => n === undefined || isRpe(n)
+
+function isHand(x: unknown): x is HandValues {
+  return isObject(x) && isCount(x.reps, 999) && isWeight(x.weight) && isOptionalRpe(x.rpe)
+}
+
 function isEntry(x: unknown): x is ExerciseEntry {
   return (
     isObject(x) &&
@@ -90,7 +108,9 @@ function isEntry(x: unknown): x is ExerciseEntry {
     typeof x.name === 'string' &&
     isCount(x.sets, 99) &&
     isCount(x.reps, 999) &&
-    isWeight(x.weight)
+    isWeight(x.weight) &&
+    isOptionalRpe(x.rpe) &&
+    (x.hands === undefined || (isObject(x.hands) && isHand(x.hands.left) && isHand(x.hands.right)))
   )
 }
 
@@ -228,38 +248,113 @@ function seedLibrary(): Exercise[] {
  * Version 7 turns the pull-ups, biceps curls and wrist twists activities into conditioning
  * strength and endurance (see LEGACY_TYPES); exercises, sessions and plans move with them.
  * Version 8 drops the separate assessment library and the grip results (see `migrateAssessments`).
+ * Version 9 adds optional `rpe` and `hands` (per hand reps, kg, RPE) on exercise entries; older files load as they are.
  */
 function load(): Data {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return { days: {}, plans: {}, library: seedLibrary() }
-    const parsed = JSON.parse(raw) as { version?: number; days?: unknown; plans?: unknown; library?: unknown }
-    const library = Array.isArray(parsed.library) ? parsed.library.map(upgradeType).filter(isExercise) : seedLibrary()
-    // Before version 6 there were no conditioning exercises: add the starting ones that are missing.
-    if ((parsed.version ?? 0) < 6 && Array.isArray(parsed.library)) {
-      for (const x of CONDITIONING_SEED) {
-        if (!library.some((e) => e.type === x.type && e.name === x.name)) library.push({ ...x, id: crypto.randomUUID() })
-      }
-    }
-    const data = { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library }
-    if ((parsed.version ?? 0) < 8) migrateAssessments(data)
-    return data
+    if (!raw) return emptyData()
+    return fromSaved(JSON.parse(raw) as Saved)
   } catch {
-    return { days: {}, plans: {}, library: seedLibrary() }
+    return emptyData()
   }
+}
+
+function emptyData(): Data {
+  return { days: {}, plans: {}, library: seedLibrary() }
+}
+
+/** The stored file, as read back (any version). */
+interface Saved {
+  version?: number
+  days?: unknown
+  plans?: unknown
+  library?: unknown
+}
+
+/** Data from a saved file of any version up to this one, migrated and with invalid items dropped. */
+function fromSaved(parsed: Saved): Data {
+  const library = Array.isArray(parsed.library) ? parsed.library.map(upgradeType).filter(isExercise) : seedLibrary()
+  // Before version 6 there were no conditioning exercises: add the starting ones that are missing.
+  if ((parsed.version ?? 0) < 6 && Array.isArray(parsed.library)) {
+    for (const x of CONDITIONING_SEED) {
+      if (!library.some((e) => e.type === x.type && e.name === x.name)) library.push({ ...x, id: crypto.randomUUID() })
+    }
+  }
+  const data = { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library }
+  if ((parsed.version ?? 0) < 8) migrateAssessments(data)
+  return data
 }
 
 export const log = $state<Data>(load())
 
+function serialize(data: Data): string {
+  return JSON.stringify({ version: VERSION, days: data.days, plans: data.plans, library: data.library })
+}
+
 function save() {
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify({ version: VERSION, days: log.days, plans: log.plans, library: log.library }),
-    )
+    localStorage.setItem(STORAGE_KEY, serialize(log))
   } catch (err) {
     console.error('Could not save training log', err)
   }
+}
+
+// Backup: a JSON file in the same shape as the stored data
+
+/** Everything (logs, plans, library) as the text of a backup file. */
+export function exportData(): string {
+  return serialize(log)
+}
+
+/** File name for a backup made on `iso`. */
+export function backupName(iso: string): string {
+  return `training-calendar-${iso}.json`
+}
+
+/** Counts shown before restoring a backup, and after. */
+export interface DataSummary {
+  sessions: number
+  plans: number
+  exercises: number
+}
+
+export function summarize(data: Data = log): DataSummary {
+  const count = (byDay: ByDay<unknown>) => Object.values(byDay).reduce((n, list) => n + list.length, 0)
+  return { sessions: count(data.days), plans: count(data.plans), exercises: data.library.length }
+}
+
+export type Backup = Data
+
+/**
+ * Reads a backup file: the data, migrated like a stored file, or why it can't be used.
+ * Any version up to this one loads; a file from a newer version of the app is refused.
+ */
+export function readBackup(text: string): { data: Backup } | { error: string } {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { error: 'This file is not a training calendar backup (it isn’t valid JSON).' }
+  }
+  if (!isObject(parsed) || typeof parsed.version !== 'number' || !isObject(parsed.days)) {
+    return { error: 'This file is not a training calendar backup.' }
+  }
+  if (parsed.version > VERSION) {
+    return { error: 'This backup comes from a newer version of the app. Reload the page and try again.' }
+  }
+  return { data: fromSaved(parsed as Saved) }
+}
+
+/** Replaces all data with `data` (a backup); returns the data it replaced, for Undo. */
+export function replaceData(data: Backup): Backup {
+  // A plain copy (the data is all JSON), so later changes to `log` don't reach it.
+  const previous = JSON.parse(serialize(log)) as Backup
+  log.days = data.days
+  log.plans = data.plans
+  log.library = data.library
+  save()
+  return previous
 }
 
 function push<T>(map: ByDay<T>, iso: string, item: T) {
@@ -480,6 +575,20 @@ export function assessedWeight(iso: string, exerciseId: string): number | undefi
 }
 
 /**
+ * Entry with the training weight from an assessment: 80% of the load reached. A
+ * split assessment gives each hand 80% of its own load (and splits the entry).
+ */
+function fromAssessment(entry: ExerciseEntry, test: ExerciseEntry): ExerciseEntry {
+  const load = (h?: Hand) => {
+    const w = h && test.hands ? test.hands[h].weight : test.weight
+    return w === null ? null : trainingWeight(w)
+  }
+  if (!test.hands && !entry.hands) return { ...entry, weight: load() }
+  const hand = (h: Hand): HandValues => ({ reps: entry.hands?.[h].reps ?? entry.reps, weight: load(h) })
+  return mirrorWeaker({ ...entry, hands: { left: hand('left'), right: hand('right') } })
+}
+
+/**
  * Weight to start `entry` from on `iso`. Finger strength training takes 80% of the
  * latest assessment when that is newer than the last session with the lift (or there
  * is none). Otherwise plans of strength training add `PLAN_STEP_KG` to the last weight
@@ -489,13 +598,9 @@ function withStartWeight(entry: ExerciseEntry, type: ActivityType, iso: string, 
   const last = lastEntryBefore(iso, entry.exerciseId, type)
   if (type === 'strength') {
     const test = lastEntryBefore(iso, entry.exerciseId, 'assess-strength')
-    if (test && test.entry.weight !== null && (!last || test.iso >= last.iso)) {
-      return { ...entry, weight: trainingWeight(test.entry.weight) }
-    }
+    if (test && test.entry.weight !== null && (!last || test.iso >= last.iso)) return fromAssessment(entry, test.entry)
   }
-  if (planned && progresses(type) && last && entry.weight !== null) {
-    return { ...entry, weight: Math.round((entry.weight + PLAN_STEP_KG) * 100) / 100 }
-  }
+  if (planned && progresses(type) && last) return mapWeights(entry, (kg) => kg + PLAN_STEP_KG)
   return entry
 }
 
@@ -659,9 +764,15 @@ export function entryForDay(
   const x = log.library.find((e) => e.id === exerciseId)
   if (!x) return undefined
   const t = type ?? x.type
-  if (kgOnly(t)) return { ...entryFrom(x), sets: 1, reps: 1, weight: null }
   const prev = lastEntryBefore(iso, exerciseId, t)
-  return withStartWeight(prev ? { ...prev.entry, id: crypto.randomUUID(), name: x.name } : entryFrom(x), t, iso, planned)
+  if (kgOnly(t)) {
+    // An empty load to fill in, per hand if the last assessment of this lift was.
+    const entry: ExerciseEntry = { ...entryFrom(x), sets: 1, reps: 1, weight: null }
+    if (prev?.entry.hands) entry.hands = { left: { reps: 1, weight: null }, right: { reps: 1, weight: null } }
+    return entry
+  }
+  const start = prev ? { ...withoutRpe(prev.entry), id: crypto.randomUUID(), name: x.name } : entryFrom(x)
+  return withStartWeight(start, t, iso, planned)
 }
 
 /** Adds a library exercise, prefilled from the last time it was logged (or its defaults); plans step strength up. */
@@ -678,7 +789,10 @@ export function addEntry(o: EntryOwner, exerciseId: string): string | undefined 
 export function updateEntry(o: EntryOwner, entryId: string, patch: EntryPatch) {
   const entry = ownerOf(o)?.exercises?.find((e) => e.id === entryId)
   if (!entry) return
-  Object.assign(entry, patch)
+  for (const [key, value] of Object.entries(patch) as [keyof EntryPatch, unknown][]) {
+    if (value === undefined) delete (entry as Partial<ExerciseEntry>)[key]
+    else Object.assign(entry, { [key]: value })
+  }
   save()
 }
 
@@ -714,9 +828,7 @@ export interface Added {
 
 /** Same entries with each weight `steps` × `PLAN_STEP_KG` heavier (empty weights stay empty). */
 function stepUp(list: readonly ExerciseEntry[], steps: number): ExerciseEntry[] {
-  return copyEntries(list).map((e) =>
-    e.weight === null || steps === 0 ? e : { ...e, weight: Math.round((e.weight + steps * PLAN_STEP_KG) * 100) / 100 },
-  )
+  return copyEntries(list).map((e) => (steps === 0 ? e : mapWeights(e, (kg) => kg + steps * PLAN_STEP_KG)))
 }
 
 /**

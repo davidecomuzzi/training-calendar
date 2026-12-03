@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { entryFrom } from './exercises'
+import { entryFrom, setHand, splitHands } from './exercises'
 import { blankWeek, expandCycle } from './plan'
 import {
   addEntry,
@@ -41,6 +41,11 @@ import {
   restoreWeights,
   resultsFor,
   trainingWeight,
+  exportData,
+  readBackup,
+  replaceData,
+  summarize,
+  backupName,
 } from './store.svelte'
 
 // No localStorage in the test runner: the store starts empty with the seed library.
@@ -421,5 +426,109 @@ describe('bulk plan and log', () => {
     expect(sessionsOn('2030-03-04')).toEqual([])
     expect(plansOn('2030-03-08')).toEqual([])
     expect(sessionsOn('2030-03-05')).toHaveLength(1)
+  })
+})
+
+describe('per hand and RPE', () => {
+  let lift = ''
+  beforeAll(() => {
+    lift = addExercise('strength')
+    updateExercise(lift, { name: 'One-arm lift', sets: 3, reps: 5, weight: 20 })
+  })
+
+  /** Logs the lift per hand on `iso` and returns its owner. */
+  function logPerHand(iso: string, type: 'strength' | 'assess-strength', left: number, right: number) {
+    const o = { kind: 'session' as const, iso, id: addSession(iso, type, { draft: true }) }
+    const id = addEntry(o, lift)!
+    const entry = () => entriesOf(o).find((e) => e.id === id)!
+    updateEntry(o, id, splitHands(entry()))
+    updateEntry(o, id, setHand(entry(), 'left', { weight: left, rpe: 8 }))
+    updateEntry(o, id, setHand(entry(), 'right', { weight: right, rpe: 9 }))
+    return { o, entry }
+  }
+
+  it('plans each hand 1 kg above its last load, without the RPE', () => {
+    const { o, entry } = logPerHand('2033-03-01', 'strength', 30, 32)
+    expect(entry()).toMatchObject({ reps: 5, weight: 30, hands: { left: { weight: 30, rpe: 8 }, right: { weight: 32, rpe: 9 } } })
+    confirmSession(o.iso, o.id)
+
+    const planId = addPlanFromLast('2033-03-03', 'strength')
+    const [planned] = plansOn('2033-03-03').find((p) => p.id === planId)!.exercises!
+    expect(planned.hands).toEqual({ left: { reps: 5, weight: 31 }, right: { reps: 5, weight: 33 } })
+    expect(planned.weight).toBe(31)
+
+    // A new log starts per hand from the last values, effort left blank.
+    const next = { kind: 'session' as const, iso: '2033-03-04', id: addSession('2033-03-04', 'strength', { draft: true }) }
+    addEntry(next, lift)
+    expect(entriesOf(next)[0].hands).toEqual({ left: { reps: 5, weight: 30 }, right: { reps: 5, weight: 32 } })
+    removeSession(next.iso, next.id)
+  })
+
+  it('take 80% of each hand from a per hand finger strength assessment', () => {
+    const { o } = logPerHand('2033-04-01', 'assess-strength', 40, 45)
+    // The library gets 80% of the weaker hand.
+    expect(confirmSession(o.iso, o.id).map((c) => c.to)).toEqual([32])
+
+    const planId = addPlanFromLast('2033-04-03', 'strength')
+    const [planned] = plansOn('2033-04-03').find((p) => p.id === planId)!.exercises!
+    expect(planned.hands).toEqual({ left: { reps: 5, weight: 32 }, right: { reps: 5, weight: 36 } })
+
+    // The next assessment of the lift starts per hand, loads empty.
+    expect(entryForDay(lift, '2033-05-01', 'assess-strength')?.hands).toEqual({
+      left: { reps: 1, weight: null },
+      right: { reps: 1, weight: null },
+    })
+  })
+
+  it('clears an optional field when the patch sets it to undefined', () => {
+    const o = { kind: 'session' as const, iso: '2033-06-01', id: addSession('2033-06-01', 'endurance', { draft: true }) }
+    const [x] = exercisesFor('strength')
+    const id = addEntry(o, x.id)!
+    updateEntry(o, id, { rpe: 7.5 })
+    expect(entriesOf(o)[0].rpe).toBe(7.5)
+    updateEntry(o, id, { rpe: undefined })
+    expect('rpe' in entriesOf(o)[0]).toBe(false)
+  })
+})
+
+describe('backup', () => {
+  it('exports everything and restores it, with undo', () => {
+    addSession('2026-11-02', 'climb-indoor', { notes: 'Backup test' })
+    const before = summarize()
+    const file = exportData()
+    expect(JSON.parse(file).version).toBe(9)
+
+    const read = readBackup(file)
+    if (!('data' in read)) throw new Error(read.error)
+    expect(summarize(read.data)).toEqual(before)
+
+    const empty = readBackup(JSON.stringify({ version: 9, days: {}, plans: {}, library: [] }))
+    if (!('data' in empty)) throw new Error(empty.error)
+    const previous = replaceData(empty.data)
+    expect(summarize()).toEqual({ sessions: 0, plans: 0, exercises: 0 })
+    expect(sessionsOn('2026-11-02')).toEqual([])
+
+    replaceData(previous)
+    expect(summarize()).toEqual(before)
+    expect(sessionsOn('2026-11-02').map((s) => s.notes)).toContain('Backup test')
+  })
+
+  it('migrates backups from older versions like stored data', () => {
+    const read = readBackup(
+      JSON.stringify({ version: 3, days: { '2025-06-01': [{ id: 'a', type: 'climb', notes: '' }] }, library: [] }),
+    )
+    if (!('data' in read)) throw new Error(read.error)
+    expect(read.data.days['2025-06-01'][0].type).toBe('climb-outdoor')
+  })
+
+  it('refuses files that are not backups, or come from a newer version', () => {
+    expect(readBackup('not json')).toHaveProperty('error')
+    expect(readBackup('{"hello": 1}')).toHaveProperty('error')
+    expect(readBackup('[]')).toHaveProperty('error')
+    expect(readBackup(JSON.stringify({ version: 99, days: {} }))).toHaveProperty('error')
+  })
+
+  it('names the file by day', () => {
+    expect(backupName('2026-12-03')).toBe('training-calendar-2026-12-03.json')
   })
 })

@@ -1,6 +1,6 @@
 # Open questions
 
-- **Backup**: data is only in localStorage. Add JSON export/import soon so a cleared browser does not lose the log.
+- **Automatic backup**: export and restore are manual (Backup button). There is no reminder or automatic copy yet, so a cleared browser loses anything logged since the last export.
 - **More session details**: duration, intensity (RPE), location were left out of v1 on purpose. Revisit when adding stats.
 - **Sync between devices**: the website keeps each browser's log separately (accepted for now). Sharing one log across phone and laptop needs a backend and sign-in.
 - **Phone layout**: the year view and side panel are built for a desktop-width screen; a small-screen layout is not designed yet.

@@ -3,6 +3,7 @@
   // Draft: editable, dashed, with a Confirm action. Confirmed: read-only summary.
   import { ACTIVITY_LABEL, kgOnly, type ActivityType } from '../lib/activities'
   import { addEntry, entriesOf, entryName, exercisesFor, removeEntry, updateEntry, type EntryOwner } from '../lib/store.svelte'
+  import { HAND_LABEL, valueLines } from '../lib/exercises'
   import ExerciseList from './ExerciseList.svelte'
   import Icon from './Icon.svelte'
 
@@ -47,11 +48,6 @@
   const options = $derived(exercisesFor(type))
   /** Finger strength assessments show only the load (1 × 1). */
   const loadOnly = $derived(kgOnly(type))
-
-  function summary(sets: number, reps: number, weight: number | null): string {
-    if (loadOnly) return weight !== null ? `${weight} kg` : '–'
-    return `${sets} × ${reps}${weight !== null ? ` · ${weight} kg` : ''}`
-  }
 </script>
 
 <article
@@ -113,7 +109,17 @@
         {#each entries as e (e.id)}
           <li>
             <span>{entryName(e)}</span>
-            <span class="numbers">{summary(e.sets, e.reps, e.weight)}</span>
+            <span class="numbers">
+              {#each valueLines(e, loadOnly) as line (line.hand ?? 'both')}
+                <span>
+                  {#if line.hand}
+                    <span class="hand" aria-hidden="true">{HAND_LABEL[line.hand][0]}</span>
+                    <span class="sr-only">{HAND_LABEL[line.hand]} hand:</span>
+                  {/if}
+                  {line.text}
+                </span>
+              {/each}
+            </span>
           </li>
         {/each}
       </ul>
@@ -213,6 +219,19 @@
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+
+  .numbers {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  /* Per hand: "L" / "R" before each hand's line. */
+  .hand {
+    margin-inline-end: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
   }
 
   .notes {

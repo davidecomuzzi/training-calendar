@@ -46,12 +46,15 @@
   --size-today-ring: 1px;
   --size-plan-bar: 3px;
   --size-plan-bar-outline: 1.5px;
+  --size-dialog-narrow: 32rem;
   --size-dialog: 44rem;
   --size-dialog-wide: 60rem;
   --size-weekday-col: 7rem;
   --size-toggle: 3rem;
   --size-num-input: 3rem;
   --size-num-input-wide: 3.75rem;
+  --size-num-input-narrow: 2.25rem;
+  --size-hand-label: 0.75rem;
   --dur-fast: 100ms;
   --dur-base: 180ms;
   --dur-slow: 260ms;

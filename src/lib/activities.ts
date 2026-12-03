@@ -115,6 +115,12 @@ export function kgOnly(type: ActivityType): boolean {
   return type === 'assess-strength'
 }
 
+/** Finger training and finger assessments: exercises can be logged per hand and rated (RPE). */
+export function perHand(type: ActivityType): boolean {
+  const own = libraryType(type)
+  return own === 'strength' || own === 'endurance'
+}
+
 export const ACTIVITY_LABEL =Object.fromEntries(ACTIVITIES.map((a) => [a.type, a.label])) as Record<
   ActivityType,
   string
