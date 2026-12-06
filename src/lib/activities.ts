@@ -88,6 +88,14 @@ export const GROUP_OF = Object.fromEntries(
   GROUPS.flatMap((g) => g.activities.map((a) => [a.type, g.id])),
 ) as Record<ActivityType, GroupId>
 
+/** Category name of each activity, e.g. "Finger training" for finger strength. */
+export const CATEGORY_LABEL = Object.fromEntries(
+  CATEGORIES.flatMap((c) => c.activities.map((a) => [a.type, c.label])),
+) as Record<ActivityType, string>
+
+/** Name of each activity inside its category, e.g. "Strength" for finger strength. */
+export const OPTION_LABEL = Object.fromEntries(ACTIVITIES.map((a) => [a.type, a.option])) as Record<ActivityType, string>
+
 const TESTS = Object.fromEntries(ACTIVITIES.filter((a) => a.tests).map((a) => [a.type, a.tests])) as Partial<
   Record<ActivityType, ActivityType>
 >

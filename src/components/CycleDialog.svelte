@@ -45,7 +45,7 @@
     else if (!open && dialog.open) dialog.close()
   })
 
-  /** Library exercises each column offers in "+ Add exercise". */
+  /** Library exercises each column offers as add buttons. */
   const options = $derived({
     finger: focus ? exercisesFor(focus) : [],
     conditioning: CONDITIONING.flatMap((t) => exercisesFor(t)),

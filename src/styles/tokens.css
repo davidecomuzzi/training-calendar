@@ -54,7 +54,9 @@
   --size-num-input: 3rem;
   --size-num-input-wide: 3.75rem;
   --size-num-input-narrow: 2.25rem;
-  --size-hand-label: 0.75rem;
+  --size-switch-width: 1.75rem;
+  --size-switch-height: 1rem;
+  --size-switch-knob: 0.625rem;
   --dur-fast: 100ms;
   --dur-base: 180ms;
   --dur-slow: 260ms;

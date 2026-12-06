@@ -1,7 +1,7 @@
 <script lang="ts">
   // One card for both faces of a training: a plan and a logged session.
   // Draft: editable, dashed, with a Confirm action. Confirmed: read-only summary.
-  import { ACTIVITY_LABEL, kgOnly, type ActivityType } from '../lib/activities'
+  import { ACTIVITY_LABEL, CATEGORY_LABEL, kgOnly, OPTION_LABEL, type ActivityType } from '../lib/activities'
   import { addEntry, entriesOf, entryName, exercisesFor, removeEntry, updateEntry, type EntryOwner } from '../lib/store.svelte'
   import { HAND_LABEL, valueLines } from '../lib/exercises'
   import ExerciseList from './ExerciseList.svelte'
@@ -36,7 +36,10 @@
     /** Reopen a confirmed card for editing. */
     onedit?: () => void
     onremove: () => void
-    /** Shown inside the day panel's add box: no frame of its own, no remove (the box's Back drops it). */
+    /**
+     * Shown inside the add box: no frame of its own, no remove (the box's Back drops it),
+     * and titled like the activity buttons: category / option ("Finger training / Strength").
+     */
     embedded?: boolean
   }
 
@@ -59,11 +62,23 @@
   aria-label={`${label}, ${status ? status.toLowerCase() : draft ? 'not confirmed' : what}`}
 >
   <header class="card-head">
-    <span class="marker" class:solid aria-hidden="true"></span>
-    <p class="title">
-      {label}
-      {#if status}<span class="status">{status}</span>{/if}
-    </p>
+    {#if embedded}
+      <!-- Inside the add box, titled like the activity buttons: "Finger training / ■ Strength" (accessible name stays full). -->
+      <p class="title">
+        <span>{CATEGORY_LABEL[type]} /</span>
+        <span class="option">
+          <span class="marker small" class:solid aria-hidden="true"></span>
+          {OPTION_LABEL[type]}
+        </span>
+        {#if status}<span class="status">{status}</span>{/if}
+      </p>
+    {:else}
+      <span class="marker small" class:solid aria-hidden="true"></span>
+      <p class="title">
+        {label}
+        {#if status}<span class="status">{status}</span>{/if}
+      </p>
+    {/if}
     {#if onedit}
       <button type="button" class="text-btn" onclick={onedit}>Edit</button>
     {/if}
@@ -193,6 +208,13 @@
     font-weight: var(--weight-semibold);
   }
 
+  /* "■ Strength" after the category: the marker sits in front of the option, as on the activity buttons. */
+  .option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
+  }
+
   .status {
     font-size: var(--text-xs);
     font-weight: var(--weight-medium);
@@ -281,8 +303,10 @@
     border-color: var(--color-text-muted);
   }
 
+  /* Same quiet focus as the exercise fields: a 2px border in place. */
   textarea:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: var(--space-0-5);
+    border-color: var(--color-focus-ring);
+    outline: var(--space-px) solid var(--color-focus-ring);
+    outline-offset: 0;
   }
 </style>

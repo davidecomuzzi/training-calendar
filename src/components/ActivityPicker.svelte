@@ -1,6 +1,6 @@
 <script lang="ts">
   // Category buttons for choosing an activity in one group (Training, Climbing or
-  // Assessment). The group's name is on the accordion around it, so it is not repeated.
+  // Assessment). The group's name is in the view around it (`GroupNav`), so it is not repeated.
   import { GROUPS, type ActivityType, type GroupId } from '../lib/activities'
 
   interface Props {
@@ -45,9 +45,10 @@
     color: var(--color-text-muted);
   }
 
+  /* One option per row, full width, under the category name. */
   .add-buttons {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    flex-direction: column;
     gap: var(--space-2);
   }
 

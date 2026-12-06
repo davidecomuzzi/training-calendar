@@ -449,6 +449,11 @@ export function confirmSession(iso: string, id: string): WeightChange[] {
   const s = log.days[iso]?.find((x) => x.id === id)
   if (!s) return []
   delete s.draft
+  // Finger strength assessments list every lift: the ones left without a load were not tested.
+  if (kgOnly(s.type) && s.exercises) {
+    s.exercises = s.exercises.filter((e) => e.weight !== null)
+    if (!s.exercises.length) delete s.exercises
+  }
   const changes = applyAssessment(iso, s)
   save()
   return changes
@@ -784,6 +789,21 @@ export function addEntry(o: EntryOwner, exerciseId: string): string | undefined 
   else owner.exercises = [entry]
   save()
   return entry.id
+}
+
+/**
+ * Adds every library exercise of the owner's activity that is not in it yet, each as
+ * `addEntry` would (last values or defaults; plans step strength up), so a new draft
+ * shows them all ready to fill in. Returns the ids of the added entries.
+ */
+export function addMissingEntries(o: EntryOwner): string[] {
+  const owner = ownerOf(o)
+  if (!owner) return []
+  const have = new Set(owner.exercises?.map((e) => e.exerciseId))
+  return exercisesFor(owner.type)
+    .filter((x) => !have.has(x.id))
+    .map((x) => addEntry(o, x.id))
+    .filter((id): id is string => !!id)
 }
 
 export function updateEntry(o: EntryOwner, entryId: string, patch: EntryPatch) {

@@ -7,9 +7,10 @@
    * like the day panel, to choose the exercises that every picked day gets.
    */
   import { onDestroy, tick, untrack } from 'svelte'
-  import { ACTIVITY_LABEL, GROUP_OF, GROUPS, PLAN_STEP_KG, progresses, type ActivityType } from '../lib/activities'
+  import { ACTIVITY_LABEL, GROUP_OF, PLAN_STEP_KG, progresses, type ActivityType, type GroupId } from '../lib/activities'
   import { canLog, canPlan, todayISO } from '../lib/dates'
   import {
+    addMissingEntries,
     addPlanFromLast,
     bulkLog,
     bulkPlan,
@@ -21,7 +22,7 @@
     type Added,
   } from '../lib/store.svelte'
   import ActivityPicker from './ActivityPicker.svelte'
-  import Icon from './Icon.svelte'
+  import GroupNav from './GroupNav.svelte'
   import SessionCard from './SessionCard.svelte'
 
   interface Props {
@@ -45,6 +46,9 @@
    */
   let drafting = $state<{ iso: string; id: string; type: ActivityType } | null>(null)
   let panel: HTMLElement | undefined = $state()
+
+  /** Selected tab (Training, Climbing or Assessment) per section. */
+  let section = $state<Record<'plan' | 'session', GroupId>>({ plan: 'training', session: 'training' })
 
   /** Picked days the draft goes to: those without a plan of its type, and the draft's own day. */
   const planTargets = $derived(
@@ -88,21 +92,15 @@
     discard()
     note = ''
     // Prefilled like a plan from the day panel: last session of that type, strength 1 kg up.
-    drafting = { iso: first, id: addPlanFromLast(first, type), type }
+    const id = addPlanFromLast(first, type)
+    addMissingEntries({ kind: 'plan', iso: first, id })
+    drafting = { iso: first, id, type }
     focusDraft()
   }
 
   async function focusDraft() {
     await tick()
-    panel?.querySelector<HTMLElement>('.add-block.composing .entry input, .add-block.composing select.add, .add-block.composing .btn-primary')?.focus()
-  }
-
-  /** Back: drops the draft and shows the categories again. */
-  async function back() {
-    const group = drafting ? GROUP_OF[drafting.type] : undefined
-    discard()
-    await tick()
-    panel?.querySelector<HTMLElement>(`.add-block[data-kind="plan"][data-group="${group}"] button`)?.focus()
+    panel?.querySelector<HTMLElement>('.add-block.composing .entry input, .add-block.composing .adds .add, .add-block.composing .btn-primary')?.focus()
   }
 
   function discard() {
@@ -151,47 +149,38 @@
         <p class="hint">Pick days in the calendar to log or plan the same session on all of them.</p>
       {:else}
         {#snippet accordions(kind: 'plan' | 'session', onpick: (type: ActivityType) => void, count: number)}
-          <!-- One closed accordion per group, like the day panel. -->
-          <div class="accordions">
-            {#each GROUPS as g (g.id)}
-              {@const title = `${kind === 'plan' ? 'Plan' : 'Log'} ${g.label} on ${days(count)}`}
-              {@const draft = kind === 'plan' && drafting && GROUP_OF[drafting.type] === g.id ? drafting : null}
-              <details class="more">
-                <summary class="more-toggle">
-                  <Icon name="chevron-right" />
-                  <span><span class="sr-only">{kind === 'plan' ? 'Plan ' : 'Log '}</span>{g.label}</span>
-                </summary>
-                <div class="add-block" class:composing={draft} data-kind={kind} data-group={g.id} role="group" aria-label={title}>
-                  {#if draft}
-                    <!-- The chosen activity's exercises replace the categories; Back drops the draft. -->
-                    <div class="add-title">
-                      <button type="button" class="text-btn back" aria-label="Back, discards this plan" onclick={back}>
-                        <Icon name="arrow-left" />
-                        Back
-                      </button>
-                    </div>
-                    <SessionCard
-                      owner={{ kind: 'plan', iso: draft.iso, id: draft.id }}
-                      embedded
-                      type={draft.type}
-                      draft
-                      solid={false}
-                      status=""
-                      primary={{ label: `Plan on ${days(planTargets.length)}`, run: applyDraft }}
-                      onremove={back}
-                    />
-                    {#if progresses(draft.type) && planTargets.length > 1}
-                      <p class="hint">
-                        These values go on the first day; each later day adds {PLAN_STEP_KG} kg more to every weight.
-                      </p>
-                    {/if}
-                  {:else}
-                    <ActivityPicker {kind} group={g.id} {onpick} />
-                  {/if}
-                </div>
-              </details>
-            {/each}
-          </div>
+          <!-- Training, Climbing and Assessment tabs, like the day panel. -->
+          {@const draft = kind === 'plan' ? drafting : null}
+          <GroupNav
+            {kind}
+            current={draft ? GROUP_OF[draft.type] : section[kind]}
+            drafting={!!draft}
+            label={`${kind === 'plan' ? 'Plan' : 'Log'} on ${days(count)}`}
+            onselect={(g) => (section[kind] = g)}
+            ondiscard={discard}
+          >
+            {#snippet children(group: GroupId)}
+              {#if draft}
+                <SessionCard
+                  owner={{ kind: 'plan', iso: draft.iso, id: draft.id }}
+                  embedded
+                  type={draft.type}
+                  draft
+                  solid={false}
+                  status=""
+                  primary={{ label: `Plan on ${days(planTargets.length)}`, run: applyDraft }}
+                  onremove={discard}
+                />
+                {#if progresses(draft.type) && planTargets.length > 1}
+                  <p class="hint">
+                    These values go on the first day; each later day adds {PLAN_STEP_KG} kg more to every weight.
+                  </p>
+                {/if}
+              {:else}
+                <ActivityPicker {kind} {group} {onpick} />
+              {/if}
+            {/snippet}
+          </GroupNav>
         {/snippet}
 
         {#if note}<p class="hint" role="status">{note}</p>{/if}
@@ -221,18 +210,6 @@
 </aside>
 
 <style>
-  .add-block.composing .add-title {
-    gap: var(--space-1);
-    padding-inline: 0;
-  }
-
-  /* Back: arrow and word, at the top of the box. */
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-
   .hint {
     margin: 0;
     font-size: var(--text-sm);

@@ -239,7 +239,7 @@ body {
   color: var(--color-text-muted);
 }
 
-/* The light grey add box: activity categories, or a draft being written. */
+/* The light grey add box (GroupNav): the group tabs over its categories, or Back over a draft being written. */
 .panel .add-block {
   display: flex;
   flex-direction: column;
@@ -250,83 +250,4 @@ body {
   background: var(--color-bg);
 }
 
-.panel .add-title {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  padding-inline: var(--space-1);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
 
-/* The Training, Climbing and Assessment accordions, stacked. */
-.panel .accordions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-/*
- * Accordion (Training, Climbing, Assessment): closed, it is already
- * the light grey box with just its toggle; opened, the categories appear inside.
- * Block, not flex: a closed <details> keeps an empty content slot that a flex gap would count.
- */
-.panel .more {
-  display: block;
-  padding: var(--space-1);
-  border-radius: var(--radius-lg);
-  background: var(--color-bg);
-}
-
-/* The add box inside shares the accordion's grey instead of drawing its own. */
-.panel .more > .add-block {
-  margin-bottom: 0;
-  padding: var(--space-2);
-  background: none;
-}
-
-.panel .more-toggle {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1-5);
-  height: var(--size-control);
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  color: var(--color-text);
-  list-style: none;
-  cursor: pointer;
-}
-
-.panel .more-toggle::-webkit-details-marker {
-  display: none;
-}
-
-.panel .more-toggle:hover {
-  background: var(--color-control-hover);
-}
-
-.panel .more-toggle:active {
-  background: var(--color-control-pressed);
-}
-
-.panel .more-toggle:focus-visible {
-  outline: var(--size-focus-ring) solid var(--color-focus-ring);
-  outline-offset: var(--space-0-5);
-}
-
-.panel .more-toggle .icon {
-  transition: transform var(--dur-fast) var(--ease-standard);
-}
-
-.panel .more[open] .more-toggle .icon {
-  transform: rotate(90deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .panel .more-toggle .icon {
-    transition: none;
-  }
-}

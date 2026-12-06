@@ -3,6 +3,7 @@
   import { addDays, canLog, canPlan, fromISO, isoWeek, todayISO } from '../lib/dates'
   import {
     ACTIVITY_LABEL,
+    addMissingEntries,
     addPlanFromLast,
     addSession,
     completePlan,
@@ -23,9 +24,9 @@
     type Plan,
     type Session,
   } from '../lib/store.svelte'
-  import { GROUP_OF, GROUPS, type GroupId } from '../lib/activities'
-  import Icon from './Icon.svelte'
+  import { GROUP_OF, type GroupId } from '../lib/activities'
   import ActivityPicker from './ActivityPicker.svelte'
+  import GroupNav from './GroupNav.svelte'
   import SessionCard from './SessionCard.svelte'
 
   interface Props {
@@ -100,11 +101,11 @@
   /** A confirmed plan from a training cycle on this day: Logging comes first and Planning folds away. */
   const cycleDay = $derived(plans.some((p) => !p.draft && p.cycle))
 
-  /** One accordion per group (Training, Climbing, Assessment) in Logging and in Planning; all start closed on every day. */
-  let opened = $state<Record<string, boolean>>({})
+  /** Selected tab (Training, Climbing or Assessment) per section; every day starts on Training. */
+  let section = $state<Record<'plan' | 'session', GroupId>>({ plan: 'training', session: 'training' })
   $effect.pre(() => {
     void iso
-    opened = {}
+    section = { plan: 'training', session: 'training' }
   })
   const showPlanned = $derived(plannable || planningPlans.length > 0)
   const showLogged = $derived(loggable || loggingCount > 0)
@@ -113,28 +114,29 @@
   async function focusCard(id: string) {
     await tick()
     const card = panel?.querySelector<HTMLElement>(`[data-card="${id}"]`)
-    const target = ['.result input', '.entry input', 'select.add', 'textarea', '.btn-primary']
+    const target = ['.result input', '.entry input', '.adds .add', 'textarea', '.btn-primary']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
     target?.focus()
   }
 
-  async function focusAddRow(kind: 'plan' | 'session', group?: GroupId) {
+  async function focusAddRow(kind: 'plan' | 'session') {
     await tick()
-    // That group's add box, else the first of this kind, else the other kind (future days have no Log block).
+    // That section's selected tab, else the other section's (future days have no Logging).
+    const tab = '[role="tab"][aria-selected="true"]'
     const row =
-      (group && panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"][data-group="${group}"] button`)) ||
-      panel?.querySelector<HTMLButtonElement>(`.add-block[data-kind="${kind}"] button`) ||
-      panel?.querySelector<HTMLButtonElement>('.add-block button')
-    // Inside a closed accordion, focus its toggle instead.
-    const closed = row?.closest('details:not([open])')
-    ;(closed?.querySelector<HTMLElement>('summary') ?? row)?.focus()
+      panel?.querySelector<HTMLButtonElement>(`.group-nav[data-kind="${kind}"] ${tab}`) ||
+      panel?.querySelector<HTMLButtonElement>(`.group-nav ${tab}`)
+    row?.focus()
   }
 
   /** "Log a session" starts a draft log, confirmed with "Confirm log". */
   function log(type: ActivityType) {
     if (!loggable) return
-    compose('session', addSession(iso, type, { draft: true }))
+    const id = addSession(iso, type, { draft: true })
+    // Every exercise of the activity ready to fill in; remove the ones not done.
+    addMissingEntries({ kind: 'session', iso, id })
+    compose('session', id)
   }
 
   function compose(kind: 'plan' | 'session', id: string) {
@@ -142,18 +144,15 @@
     focusCard(id)
   }
 
-  /** Back from the add box: drops the draft and shows the categories again. */
-  function back(kind: 'plan' | 'session') {
+  /** Back from a draft in the add box: drops it; its group's categories show again. */
+  function discard() {
     if (!open) return
-    const draft = open.kind === 'plan' ? composingPlan : composingSession
-    const group = draft ? GROUP_OF[draft.type] : undefined
     if (open.kind === 'plan') removePlan(iso, open.id)
     else removeSession(iso, open.id)
     composing = null
-    focusAddRow(kind, group)
   }
 
-  /** Confirming in the add box closes it; the card shows in its section. */
+  /** Confirming in the add box closes it (its tab shows again); the card shows in its section. */
   function settle(id: string) {
     if (composing?.id === id) composing = null
     refocus(id)
@@ -171,7 +170,10 @@
 
   function plan(type: ActivityType) {
     if (!plannable) return
-    compose('plan', addPlanFromLast(iso, type))
+    const id = addPlanFromLast(iso, type)
+    // The last session's exercises, then the rest of the activity's, ready to adjust.
+    addMissingEntries({ kind: 'plan', iso, id })
+    compose('plan', id)
   }
 
   /** A plan can move a day either way, as long as it lands on a plannable day. */
@@ -206,40 +208,26 @@
 </script>
 
 {#snippet addAccordions(kind: 'plan' | 'session', onadd: (type: ActivityType) => void)}
-  <!-- One closed accordion per group; a draft opens inside the group it was picked from. -->
-  <div class="accordions">
-    {#each GROUPS as g (g.id)}
-      {@const key = `${kind}-${g.id}`}
-      <details class="more" bind:open={opened[key]}>
-        <summary class="more-toggle">
-          <Icon name="chevron-right" />
-          <span><span class="sr-only">{kind === 'plan' ? 'Plan ' : 'Log '}</span>{g.label}</span>
-        </summary>
-        {@render addRow(kind, onadd, g.id)}
-      </details>
-    {/each}
-  </div>
-{/snippet}
-
-{#snippet addRow(kind: 'plan' | 'session', onadd: (type: ActivityType) => void, group: GroupId)}
-  {@const title = `${kind === 'plan' ? 'Plan' : 'Log'} ${GROUPS.find((g) => g.id === group)?.label}`}
-  {@const draftPlan = kind === 'plan' && composingPlan && GROUP_OF[composingPlan.type] === group ? composingPlan : undefined}
-  {@const draftLog = kind === 'session' && composingSession && GROUP_OF[composingSession.type] === group ? composingSession : undefined}
-  <div class="add-block" class:composing={draftPlan || draftLog} data-kind={kind} data-group={group} role="group" aria-label={title}>
-  {#if draftPlan || draftLog}
-    <!-- The chosen activity's details replace the categories; back drops the draft. -->
-    <div class="add-title">
-      <button type="button" class="text-btn back" aria-label={`Back, discards this ${kind === 'plan' ? 'plan' : 'log'}`} onclick={() => back(kind)}>
-        <Icon name="arrow-left" />
-        Back
-      </button>
-    </div>
-    {#if draftPlan}{@render planCard(draftPlan, true)}{/if}
-    {#if draftLog}{@render sessionCard(draftLog, true)}{/if}
-  {:else}
-    <ActivityPicker {kind} {group} onpick={onadd} />
-  {/if}
-  </div>
+  <!-- Training, Climbing and Assessment tabs over the selected group's categories; a draft opens in place of them. -->
+  {@const draft = kind === 'plan' ? composingPlan : composingSession}
+  <GroupNav
+    {kind}
+    current={draft ? GROUP_OF[draft.type] : section[kind]}
+    drafting={!!draft}
+    label={kind === 'plan' ? 'Plan' : 'Log'}
+    onselect={(g) => (section[kind] = g)}
+    ondiscard={discard}
+  >
+    {#snippet children(group: GroupId)}
+      {#if composingPlan && kind === 'plan'}
+        {@render planCard(composingPlan, true)}
+      {:else if composingSession && kind === 'session'}
+        {@render sessionCard(composingSession, true)}
+      {:else}
+        <ActivityPicker {kind} {group} onpick={onadd} />
+      {/if}
+    {/snippet}
+  </GroupNav>
 {/snippet}
 
 {#snippet planCard(p: Plan, embedded: boolean)}
@@ -317,7 +305,7 @@
   <section class="section" aria-labelledby="planning-title">
     <h3 class="section-title" id="planning-title">Planning</h3>
     {#if plannable}
-      <!-- Always folded: closed accordions until opened (they close again on another day). -->
+      <!-- Tabs, Training selected (again on another day). -->
       {@render addAccordions('plan', plan)}
     {/if}
     {#each planningPlans as p (p.id)}
@@ -374,16 +362,3 @@
   {/key}
 </aside>
 
-<style>
-  .add-block.composing .add-title {
-    gap: var(--space-1);
-    padding-inline: 0;
-  }
-
-  /* Back: arrow and word, at the top of the box. */
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-  }
-</style>

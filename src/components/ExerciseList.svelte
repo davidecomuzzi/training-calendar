@@ -21,7 +21,7 @@
 
   interface Props {
     entries: readonly ExerciseEntry[]
-    /** Library exercises offered in "+ Add exercise". */
+    /** Library exercises offered as "+ name" buttons under the list. */
     options: readonly Exercise[]
     /** Added to labels, e.g. "planned", "done" or "on Monday". */
     context: string
@@ -120,22 +120,28 @@
     onupdate?.(e.id, e.hands ? joinHands(e) : splitHands(e))
   }
 
-  async function add(e: Event & { currentTarget: HTMLSelectElement }) {
-    const select = e.currentTarget
-    const id = onadd(select.value)
-    select.value = ''
+  /** Add buttons of the exercises not in the list yet. */
+  const addButtons = () => [...(root?.querySelectorAll<HTMLButtonElement>('.add') ?? [])]
+
+  async function add(exerciseId: string) {
+    const index = available.findIndex((x) => x.id === exerciseId)
+    const id = onadd(exerciseId)
     await tick()
-    // Editable: straight to the first value. Pick-only: stay on the select to add the next one,
-    // or, once every exercise is added and the select is gone, on the new row's remove button.
+    // Editable: straight to the first value. Pick-only: on the next add button to add another,
+    // or, once every exercise is added, on the new row's remove button.
+    const buttons = addButtons()
     if (id && editable) root?.querySelector<HTMLInputElement>(`[data-entry="${id}"] input`)?.focus()
-    else if (select.isConnected) select.focus()
+    else if (buttons.length) buttons[Math.min(index, buttons.length - 1)].focus()
     else root?.querySelector<HTMLButtonElement>(`[data-entry="${id}"] button`)?.focus()
   }
 
   async function remove(entryId: string) {
+    const exerciseId = entries.find((e) => e.id === entryId)?.exerciseId
     onremove(entryId)
     await tick()
-    root?.querySelector<HTMLSelectElement>('select')?.focus()
+    // Back on the exercise's own add button, now offered again.
+    const button = root?.querySelector<HTMLButtonElement>(`.add[data-exercise="${exerciseId}"]`) ?? addButtons()[0]
+    button?.focus()
   }
 </script>
 
@@ -147,23 +153,15 @@
         <li class="entry pick" data-entry={e.id}>
           <span class="name">{name}</span>
           <span class="values">{valuesText(e, loadOnly)}</span>
-          <button type="button" class="icon-btn small" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
-            <Icon name="close" />
+          <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
+            <Icon name="trash" />
           </button>
         </li>
       {/each}
     </ul>
   {:else if entries.length && stacked}
-    <div class="cols values-grid" class:load-only={loadOnly} class:rated aria-hidden="true">
-      <span></span>
-      {#if !loadOnly}
-        <span>Sets</span>
-        <span>Reps</span>
-      {/if}
-      <span>kg</span>
-      {#if rated}<span>RPE</span>{/if}
-    </div>
-    <ul>
+    <!-- No column headings: each field carries its unit ("3 × 5", "20 kg", "RPE 8"). -->
+    <ul class="stack">
       {#each entries as e (e.id)}
         {@const name = entryName(e)}
         {@const prev = lastOf(e)}
@@ -173,27 +171,27 @@
         <li class="entry stacked" data-entry={e.id}>
           <div class="title-row">
             <span class="name">{name}</span>
-            <button
-              type="button"
-              class="hand-toggle"
-              aria-pressed={!!e.hands}
-              aria-label={`${name} per hand ${context}`}
-              onclick={() => toggleHands(e)}
-            >
-              Per hand
-            </button>
-            <button type="button" class="icon-btn small" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
-              <Icon name="close" />
+            <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
+              <Icon name="trash" />
             </button>
           </div>
+          <button
+            type="button"
+            class="hand-toggle"
+            role="switch"
+            aria-checked={!!e.hands}
+            aria-label={`${name} per hand ${context}`}
+            onclick={() => toggleHands(e)}
+          >
+            <span class="switch-label">Per hand</span>
+            <span class="track" aria-hidden="true"><span class="knob"></span></span>
+          </button>
           {#each rowsOf(e) as row (row.hand ?? 'both')}
-            <div class="values-grid" class:load-only={loadOnly} class:rated>
-              <span class="hand" title={row.hand && HAND_LABEL[row.hand]} aria-hidden="true">
-                {row.hand ? HAND_LABEL[row.hand][0] : ''}
-              </span>
+            <div class="value-row">
               {#if !loadOnly}
                 <input
                   type="number"
+                  class="short"
                   inputmode="numeric"
                   min="0"
                   max="99"
@@ -202,8 +200,10 @@
                   value={e.sets}
                   oninput={(ev) => set(e, row.hand, 'sets', ev.currentTarget.value, 99)}
                 />
+                <span class="unit" aria-hidden="true">×</span>
                 <input
                   type="number"
+                  class="short"
                   inputmode="numeric"
                   min="0"
                   max="999"
@@ -213,29 +213,41 @@
                   oninput={(ev) => set(e, row.hand, 'reps', ev.currentTarget.value, 999)}
                 />
               {/if}
-              <input
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                placeholder="–"
-                aria-label={fieldLabel(name, row.hand, 'weight in kg')}
-                aria-describedby={describedBy}
-                value={row.weight ?? ''}
-                aria-invalid={bad[key(e, 'kg', row.hand)] || undefined}
-                oninput={(ev) => setWeight(e, row.hand, ev.currentTarget.value)}
-              />
-              {#if rated}
+              <span class="field">
                 <input
                   type="text"
+                  class="kg"
                   inputmode="decimal"
                   autocomplete="off"
                   placeholder="–"
-                  aria-label={fieldLabel(name, row.hand, 'RPE, 1 to 10, optional,')}
+                  aria-label={fieldLabel(name, row.hand, 'weight in kg')}
                   aria-describedby={describedBy}
-                  value={row.rpe ?? ''}
-                  aria-invalid={bad[key(e, 'rpe', row.hand)] || undefined}
-                  oninput={(ev) => setRpe(e, row.hand, ev.currentTarget.value)}
+                  value={row.weight ?? ''}
+                  aria-invalid={bad[key(e, 'kg', row.hand)] || undefined}
+                  oninput={(ev) => setWeight(e, row.hand, ev.currentTarget.value)}
                 />
+                <span class="unit" aria-hidden="true">kg</span>
+              </span>
+              <!-- After the load, so the fields stay put when Per hand is switched; RPE stays at the right edge. -->
+              {#if row.hand}
+                <span class="hand" title={HAND_LABEL[row.hand]} aria-hidden="true">{HAND_LABEL[row.hand][0]}</span>
+              {/if}
+              {#if rated}
+                <span class="field rpe">
+                  <span class="unit" aria-hidden="true">RPE</span>
+                  <input
+                    type="text"
+                    class="short"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    placeholder="–"
+                    aria-label={fieldLabel(name, row.hand, 'RPE, 1 to 10, optional,')}
+                    aria-describedby={describedBy}
+                    value={row.rpe ?? ''}
+                    aria-invalid={bad[key(e, 'rpe', row.hand)] || undefined}
+                    oninput={(ev) => setRpe(e, row.hand, ev.currentTarget.value)}
+                  />
+                </span>
               {/if}
             </div>
           {/each}
@@ -302,8 +314,8 @@
             aria-invalid={bad[key(e, 'kg')] || undefined}
             oninput={(ev) => setWeight(e, undefined, ev.currentTarget.value)}
           />
-          <button type="button" class="icon-btn small" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
-            <Icon name="close" />
+          <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
+            <Icon name="trash" />
           </button>
           {#if last}
             <span class="last" id={describedBy}>
@@ -317,12 +329,21 @@
   {/if}
 
   {#if available.length}
-    <select class="add" aria-label={`Add exercise ${context}`} onchange={add}>
-      <option value="">+ Add exercise</option>
+    <div class="adds" role="group" aria-label={`Add exercise ${context}`}>
       {#each available as x (x.id)}
-        <option value={x.id}>{x.name || 'Untitled exercise'}</option>
+        {@const name = x.name || 'Untitled exercise'}
+        <button
+          type="button"
+          class="add"
+          data-exercise={x.id}
+          aria-label={`Add ${name} ${context}`}
+          onclick={() => add(x.id)}
+        >
+          <span aria-hidden="true">+</span>
+          {name}
+        </button>
       {/each}
-    </select>
+    </div>
   {/if}
 </div>
 
@@ -347,11 +368,12 @@
   }
 
   /* Finger exercises: name row, then values (per hand: a Left and a Right row). */
+  /* Name and remove, then the Per hand switch, then the values: airy rows. */
   .entry.stacked {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: var(--space-1-5);
+    gap: var(--space-2);
   }
 
   .title-row {
@@ -364,40 +386,79 @@
     flex: 1;
   }
 
-  .values-grid {
-    display: grid;
-    grid-template-columns: var(--size-hand-label) var(--size-num-input) var(--size-num-input) var(--size-num-input-wide);
-    justify-content: start;
+  /* Finger exercises: hairlines between exercises instead of boxes or column headings. */
+  .stack {
+    gap: 0;
+  }
+
+  .stack > .entry + .entry {
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: var(--space-px) solid var(--color-border);
+  }
+
+  .value-row {
+    display: flex;
     align-items: center;
-    /* Tighter than other rows so sets, reps, kg and RPE fit the narrowest side panel. */
     gap: var(--space-1);
   }
 
-  .values-grid.rated {
-    grid-template-columns:
-      var(--size-hand-label) var(--size-num-input) var(--size-num-input) var(--size-num-input-wide)
-      var(--size-num-input-narrow);
+  /* A field and its unit sit close together; tight enough for a framed card in the narrowest panel. */
+  .field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-0-5);
+    margin-inline-start: var(--space-1);
   }
 
-  .values-grid.load-only {
-    grid-template-columns: var(--size-hand-label) var(--size-num-input-wide);
+  /* Fields may give up a few pixels in the narrowest panel rather than overflow the card. */
+  .value-row input {
+    flex: 0 1 auto;
+    min-width: 0;
   }
 
-  .values-grid.load-only.rated {
-    grid-template-columns: var(--size-hand-label) var(--size-num-input-wide) var(--size-num-input-narrow);
+  /* RPE sits at the row's right edge, apart from sets, reps and kg. */
+  .field.rpe {
+    margin-inline-start: auto;
   }
 
-  .hand {
+  .value-row input.short {
+    width: var(--size-num-input-narrow);
+  }
+
+  .value-row input.kg {
+    width: var(--size-num-input);
+  }
+
+  .unit {
+    flex: none;
     font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
+    font-weight: var(--weight-medium);
     color: var(--color-text-muted);
   }
 
+  /* "L" / "R" after the kg, a little apart from its unit and in the text colour so it reads as the hand. */
+  .hand {
+    flex: none;
+    margin-inline-start: var(--space-1-5);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+  }
+
+  /* "Per hand": a small switch with its label; the knob slides right and the track fills when on. */
   .hand-toggle {
-    height: var(--size-control-sm);
-    padding: 0 var(--space-2);
-    border: var(--space-px) solid var(--color-border-strong);
-    border-radius: var(--radius-full);
+    align-self: flex-start;
+    /* Its label lines up with the name above; the padding is only for the hover area. */
+    margin-block: calc(-1 * var(--space-1));
+    margin-inline-start: calc(-1 * var(--space-1));
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1-5);
+    min-height: var(--size-control-sm);
+    padding: 0 var(--space-1);
+    border: none;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-muted);
     font: inherit;
@@ -407,24 +468,61 @@
     cursor: pointer;
   }
 
+  .track {
+    position: relative;
+    flex: none;
+    width: var(--size-switch-width);
+    height: var(--size-switch-height);
+    border: var(--space-px) solid var(--color-border-strong);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    transition: background var(--dur-fast) var(--ease-standard);
+  }
+
+  .knob {
+    position: absolute;
+    top: 50%;
+    left: var(--space-0-5);
+    width: var(--size-switch-knob);
+    height: var(--size-switch-knob);
+    border-radius: var(--radius-full);
+    background: var(--color-border-strong);
+    transform: translateY(-50%);
+    transition:
+      left var(--dur-fast) var(--ease-standard),
+      background var(--dur-fast) var(--ease-standard);
+  }
+
   .hand-toggle:hover {
     background: var(--color-control-hover);
     color: var(--color-text);
+  }
+
+  .hand-toggle:hover .track {
+    border-color: var(--color-text-muted);
   }
 
   .hand-toggle:active {
     background: var(--color-control-pressed);
   }
 
-  .hand-toggle[aria-pressed='true'] {
-    border-color: var(--color-text);
-    background: var(--color-text);
-    color: var(--color-surface);
+  .hand-toggle[aria-checked='true'] {
+    color: var(--color-text);
   }
 
-  .hand-toggle[aria-pressed='true']:hover {
-    border-color: var(--color-text-muted);
-    background: var(--color-text-muted);
+  .hand-toggle[aria-checked='true'] .track {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+  }
+
+  .hand-toggle[aria-checked='true'] .knob {
+    left: calc(100% - var(--size-switch-knob) - var(--space-0-5));
+    background: var(--color-on-primary);
+  }
+
+  .hand-toggle[aria-checked='true']:hover .track {
+    border-color: var(--color-primary-hover);
+    background: var(--color-primary-hover);
   }
 
   .hand-toggle:focus-visible {
@@ -437,13 +535,25 @@
     cursor: not-allowed;
   }
 
+  /* Last values, then the planned step right after them. */
   .entry.stacked .last {
+    justify-content: flex-start;
     margin-top: 0;
   }
 
   .entry.stacked .gain {
     padding-inline-end: 0;
     white-space: nowrap;
+  }
+
+  /* Remove stays quiet until pointed at or focused. */
+  .remove {
+    color: var(--color-text-muted);
+  }
+
+  .remove:hover,
+  .remove:focus-visible {
+    color: var(--color-text);
   }
 
   .values {
@@ -519,7 +629,7 @@
     font: inherit;
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
-    text-align: end;
+    text-align: center;
     appearance: textfield;
   }
 
@@ -541,10 +651,21 @@
     border-color: var(--color-text-muted);
   }
 
-  input:focus-visible,
-  select:focus-visible {
+  .add:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: var(--space-0-5);
+  }
+
+  /* Fields: a quiet focus, the border darkens and thickens to 2px in place (no ring around it). */
+  input:focus-visible {
+    border-color: var(--color-focus-ring);
+    outline: var(--space-px) solid var(--color-focus-ring);
+    outline-offset: 0;
+  }
+
+  input[aria-invalid='true']:focus-visible {
+    border-color: var(--color-danger);
+    outline-color: var(--color-danger);
   }
 
   .icon-btn.small {
@@ -552,10 +673,20 @@
     height: var(--size-control-sm);
   }
 
+  /* One button per library exercise not added yet; they wrap in the narrow panel. */
+  .adds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1-5);
+  }
+
   .add {
-    align-self: flex-start;
-    height: var(--size-control-sm);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--size-control-sm);
     padding: 0 var(--space-2);
+    text-align: start;
     border: var(--space-px) dashed var(--color-border-strong);
     border-radius: var(--radius-sm);
     background: transparent;
@@ -572,5 +703,10 @@
 
   .add:active {
     background: var(--color-control-pressed);
+  }
+
+  .add:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 </style>

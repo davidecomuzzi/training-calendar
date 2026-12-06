@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITIES, CATEGORIES, GROUPS, kgOnly, libraryType } from './activities'
+import { ACTIVITIES, CATEGORIES, CATEGORY_LABEL, GROUPS, kgOnly, libraryType, OPTION_LABEL } from './activities'
 
 describe('categories', () => {
   it('split finger training and conditioning into strength and endurance', () => {
@@ -8,6 +8,12 @@ describe('categories', () => {
     expect(options('conditioning')).toEqual(['Strength', 'Endurance'])
     expect(options('assess-finger')).toEqual(['Strength', 'Endurance'])
     expect(options('assess-conditioning')).toEqual(['Strength'])
+  })
+
+  it('name each activity by its category and its option inside it', () => {
+    expect([CATEGORY_LABEL.strength, OPTION_LABEL.strength]).toEqual(['Finger training', 'Strength'])
+    expect([CATEGORY_LABEL['boulder-indoor'], OPTION_LABEL['boulder-indoor']]).toEqual(['Bouldering', 'Indoor'])
+    expect([CATEGORY_LABEL['assess-cond-strength'], OPTION_LABEL['assess-cond-strength']]).toEqual(['Conditioning', 'Strength'])
   })
 
   it('hold every activity once, in canonical order', () => {

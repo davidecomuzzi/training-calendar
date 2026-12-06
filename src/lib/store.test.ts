@@ -3,6 +3,7 @@ import { entryFrom, setHand, splitHands } from './exercises'
 import { blankWeek, expandCycle } from './plan'
 import {
   addEntry,
+  addMissingEntries,
   addExercise,
   addPlan,
   addPlanFromLast,
@@ -210,6 +211,25 @@ describe('planning from the last session', () => {
     removeSession('2028-01-12', log.id)
   })
 
+  it('fills a new draft with every library exercise of its activity, once each', () => {
+    const lib = exercisesFor('strength')
+    const log = { kind: 'session' as const, iso: '2028-01-13', id: addSession('2028-01-13', 'strength', { draft: true }) }
+    addEntry(log, lib[1].id)
+    const added = addMissingEntries(log)
+    expect(added).toHaveLength(lib.length - 1)
+    expect(entriesOf(log).map((e) => e.exerciseId).sort()).toEqual(lib.map((x) => x.id).sort())
+    // Each starts like a single add: same values as addEntry would give.
+    const first = entriesOf(log).find((e) => e.exerciseId === lib[0].id)!
+    expect(first.weight).toEqual(entryForDay(lib[0].id, '2028-01-13', 'strength')!.weight)
+    expect(addMissingEntries(log)).toEqual([])
+    removeSession('2028-01-13', log.id)
+
+    // Climbing has no library: nothing to add.
+    const climb = { kind: 'session' as const, iso: '2028-01-13', id: addSession('2028-01-13', 'climb-indoor', { draft: true }) }
+    expect(addMissingEntries(climb)).toEqual([])
+    removeSession('2028-01-13', climb.id)
+  })
+
   it('steps conditioning strength plans up too, but not endurance or empty weights', () => {
     const [pullUps] = exercisesFor('cond-strength')
     const [wrist] = exercisesFor('cond-endurance')
@@ -339,6 +359,21 @@ describe('assessments', () => {
     expect(entryForDay(halfCrimp.id, '2029-09-06')).toMatchObject({ sets: 4, reps: 6, weight: 34 })
     // Before the test, the training values stand.
     expect(entryForDay(halfCrimp.id, '2029-09-03')).toMatchObject({ weight: 20 })
+  })
+
+  it('list every lift on a new draft and drop the untested ones when confirmed', () => {
+    const [, talon] = exercisesFor('strength')
+    const iso = '2040-02-02'
+    const o = { kind: 'session' as const, iso, id: addSession(iso, 'assess-strength', { draft: true }) }
+    expect(addMissingEntries(o)).toHaveLength(exercisesFor('strength').length)
+    expect(entriesOf(o).every((e) => e.weight === null)).toBe(true)
+    updateEntry(o, entriesOf(o).find((e) => e.exerciseId === talon.id)!.id, { weight: 45 })
+    const changes = confirmSession(iso, o.id)
+    expect(entriesOf(o).map((e) => e.exerciseId)).toEqual([talon.id])
+    expect(changes.map((c) => c.id)).toEqual([talon.id])
+    // Leave the shared store as it was for the other tests.
+    restoreWeights(changes)
+    removeSession(iso, o.id)
   })
 
   it('round 80% of the load up to a whole kg', () => {
