@@ -192,16 +192,14 @@
   }
 
   h2 {
+    font: var(--font-title);
     margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-tight);
-    line-height: var(--leading-tight);
   }
 
   .sub {
+    font: var(--font-body-sm);
     margin: var(--space-1) 0 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
 
@@ -225,17 +223,16 @@
   }
 
   h3 {
+    font: var(--font-overline);
     margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
   }
 
   p {
+    font: var(--font-body-sm);
     margin: 0;
-    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
 

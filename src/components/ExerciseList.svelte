@@ -373,7 +373,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: var(--space-2);
+    gap: var(--space-3);
   }
 
   .title-row {
@@ -386,15 +386,16 @@
     flex: 1;
   }
 
-  /* Finger exercises: hairlines between exercises instead of boxes or column headings. */
+  /* Finger exercises: each in its own box (border, raised surface), stacked with a small gap. */
   .stack {
-    gap: 0;
+    gap: var(--space-2);
   }
 
-  .stack > .entry + .entry {
-    margin-top: var(--space-4);
-    padding-top: var(--space-4);
-    border-top: var(--space-px) solid var(--color-border);
+  .stack > .entry {
+    padding: var(--space-4) var(--space-3);
+    border: var(--space-px) solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-raised);
   }
 
   .value-row {
@@ -431,23 +432,23 @@
   }
 
   .unit {
+    font: var(--font-caption);
     flex: none;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
     color: var(--color-text-muted);
   }
 
   /* "L" / "R" after the kg, a little apart from its unit and in the text colour so it reads as the hand. */
   .hand {
+    font: var(--font-caption);
+    font-weight: var(--weight-semibold);
     flex: none;
     margin-inline-start: var(--space-1-5);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
     color: var(--color-text);
   }
 
   /* "Per hand": a small switch with its label; the knob slides right and the track fills when on. */
   .hand-toggle {
+    font: var(--font-caption);
     align-self: flex-start;
     /* Its label lines up with the name above; the padding is only for the hover area. */
     margin-block: calc(-1 * var(--space-1));
@@ -461,9 +462,6 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-muted);
-    font: inherit;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
     white-space: nowrap;
     cursor: pointer;
   }
@@ -557,7 +555,7 @@
   }
 
   .values {
-    font-size: var(--text-sm);
+    font: var(--font-body-sm);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -570,8 +568,7 @@
   }
 
   .cols {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
+    font: var(--font-overline);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -587,12 +584,12 @@
   }
 
   .last {
+    font: var(--font-caption);
     grid-column: 1 / -1;
     display: flex;
     justify-content: space-between;
     gap: var(--space-2);
     margin-top: calc(-1 * var(--space-1));
-    font-size: var(--text-xs);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
@@ -606,19 +603,18 @@
 
   /* Names wrap instead of being cut off in the narrow side panel. */
   .name {
+    font: var(--font-label);
     min-width: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
-    line-height: var(--leading-tight);
     overflow-wrap: anywhere;
   }
 
   .times {
-    font-size: var(--text-sm);
+    font: var(--font-body-sm);
     color: var(--color-text-muted);
   }
 
   input {
+    font: var(--font-body-sm);
     width: 100%;
     height: var(--size-control-sm);
     padding: 0 var(--space-1-5);
@@ -626,8 +622,6 @@
     border-radius: var(--radius-sm);
     background: var(--color-surface);
     color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
     text-align: center;
     appearance: textfield;
@@ -681,6 +675,7 @@
   }
 
   .add {
+    font: var(--font-label);
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -691,8 +686,6 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
     cursor: pointer;
   }
 

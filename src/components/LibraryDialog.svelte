@@ -213,16 +213,14 @@
   }
 
   h2 {
+    font: var(--font-title);
     margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-tight);
-    line-height: var(--leading-tight);
   }
 
   .sub {
+    font: var(--font-body-sm);
     margin: var(--space-1) 0 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
 
@@ -247,9 +245,8 @@
   }
 
   h3 {
+    font: var(--font-overline);
     margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -269,12 +266,11 @@
   }
 
   h4 {
+    font: var(--font-subheading);
     display: flex;
     align-items: center;
     gap: var(--space-2);
     margin: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
   }
 
   .swatch {
@@ -300,14 +296,14 @@
   }
 
   .labels {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
+    font: var(--font-overline);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
   }
 
   input {
+    font: var(--font-body);
     width: 100%;
     height: var(--size-control);
     padding: 0 var(--space-2);
@@ -315,8 +311,6 @@
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-md);
     font-variant-numeric: tabular-nums;
   }
 
@@ -347,8 +341,8 @@
 
   .empty,
   .note {
+    font: var(--font-body-sm);
     margin: 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
 

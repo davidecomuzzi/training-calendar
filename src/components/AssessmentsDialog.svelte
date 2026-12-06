@@ -167,16 +167,14 @@
   }
 
   h2 {
+    font: var(--font-title);
     margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-tight);
-    line-height: var(--leading-tight);
   }
 
   .sub {
+    font: var(--font-body-sm);
     margin: var(--space-1) 0 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
 
@@ -200,9 +198,8 @@
   }
 
   h3 {
+    font: var(--font-overline);
     margin: 0;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -215,12 +212,11 @@
   }
 
   h4 {
+    font: var(--font-subheading);
     display: flex;
     align-items: center;
     gap: var(--space-2);
     margin: 0;
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
   }
 
   .swatch {
@@ -258,18 +254,18 @@
   }
 
   .date {
+    font: var(--font-body-sm);
     justify-self: start;
     white-space: nowrap;
-    font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
 
   .detail {
+    font: var(--font-body-sm);
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
     min-width: 0;
-    font-size: var(--text-sm);
   }
 
   .detail li {
@@ -291,15 +287,15 @@
 
   /* Per hand: "L" / "R" before each hand's line. */
   .hand {
-    margin-inline-end: var(--space-1);
-    font-size: var(--text-xs);
+    font: var(--font-caption);
     font-weight: var(--weight-semibold);
+    margin-inline-end: var(--space-1);
   }
 
   .notes,
   .empty {
+    font: var(--font-body-sm);
     margin: 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
   }

@@ -77,11 +77,11 @@
   }
 
   .count {
+    font: var(--font-body-sm);
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
     margin: 0;
-    font-size: var(--text-sm);
   }
 
   .count span {

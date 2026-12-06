@@ -1,6 +1,6 @@
 <script lang="ts">
   /*
-   * Training, Climbing and Assessment as three tabs in the grey add box, the
+   * Training, Climbing and Assessment as three tabs in the add box (no background), the
    * selected group's categories shown below them (Training at first). While a draft
    * is being written, the tabs give way to Back above it (the draft card carries the title). Shared by the
    * day panel and the bulk panel; the parent keeps which tab is selected and renders
@@ -99,6 +99,7 @@
   }
 
   .tab {
+    font: var(--font-label);
     flex: 1 1 auto;
     min-width: 0;
     height: var(--size-control-sm);
@@ -107,9 +108,6 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--color-text-muted);
-    font: inherit;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -19,6 +19,11 @@ const shared = [
   ...Object.entries(s.typography.weight).map(([k, v]) => [`weight-${k}`, v]),
   ...Object.entries(s.typography['line-height']).map(([k, v]) => [`leading-${k}`, v]),
   ...Object.entries(s.typography.tracking).map(([k, v]) => [`tracking-${k}`, v]),
+  // Text roles as font shorthands: "600 1.5rem/1.15 <sans stack>".
+  ...Object.entries(s.typography.role).map(([k, r]) => [
+    `font-${k}`,
+    `${s.typography.weight[r.weight]} ${s.typography.size[r.size]}/${s.typography['line-height'][r['line-height']]} ${p.font.sans}`,
+  ]),
   ...Object.entries(p.space).map(([k, v]) => [`space-${k}`, v]),
   ...Object.entries(p.radius).map(([k, v]) => [`radius-${k}`, v]),
   ...Object.entries(s.size).map(([k, v]) => [`size-${k}`, v]),

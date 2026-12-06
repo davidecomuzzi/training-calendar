@@ -226,10 +226,9 @@
   }
 
   .weekday {
+    font: var(--font-caption);
     display: grid;
     place-items: center;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
     user-select: none;
@@ -237,14 +236,13 @@
 
   /* Reads bottom to top along the left edge of the month, starting at its first row. */
   .month-label {
+    font: var(--font-overline);
+    line-height: 1;
     grid-column: 1;
     align-self: start;
     justify-self: center;
     writing-mode: vertical-rl;
     transform: rotate(180deg);
-    line-height: 1;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text);
@@ -267,6 +265,7 @@
     --cell-bg: var(--color-cell);
     background: var(--cell-bg);
     color: var(--color-text-muted);
+    /* The one size outside the text roles: day numbers scale with the cell, never below caption size. */
     font: inherit;
     font-size: max(var(--text-xs), calc(var(--cell) * 0.34));
     font-weight: var(--weight-medium);

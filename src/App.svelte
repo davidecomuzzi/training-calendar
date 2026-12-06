@@ -224,9 +224,8 @@
   }
 
   .eyebrow {
+    font: var(--font-overline);
     margin: 0 0 var(--space-1);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -239,11 +238,9 @@
   }
 
   h1 {
+    font: var(--font-display);
     margin: 0 var(--space-2) 0 0;
-    font-size: var(--text-2xl);
-    font-weight: var(--weight-bold);
     letter-spacing: var(--tracking-tight);
-    line-height: var(--leading-tight);
     font-variant-numeric: tabular-nums;
   }
 
@@ -261,6 +258,7 @@
   }
 
   .toast {
+    font: var(--font-body-sm);
     position: fixed;
     /* Centred over the year view, clear of the side panel. */
     inset-inline: 0 var(--size-panel);
@@ -278,7 +276,6 @@
     background: var(--color-primary);
     color: var(--color-on-primary);
     box-shadow: var(--shadow-drawer);
-    font-size: var(--text-sm);
   }
 
   .toast.alone {

@@ -259,16 +259,14 @@
   }
 
   h2 {
+    font: var(--font-title);
     margin: 0;
-    font-size: var(--text-xl);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-tight);
-    line-height: var(--leading-tight);
   }
 
   .sub {
+    font: var(--font-body-sm);
     margin: var(--space-1) 0 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
 
@@ -293,8 +291,7 @@
   }
 
   .field-label {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
+    font: var(--font-overline);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -302,6 +299,7 @@
 
   input[type='date'],
   input[type='number'] {
+    font: var(--font-body);
     height: var(--size-control);
     width: 100%;
     padding: 0 var(--space-3);
@@ -309,8 +307,6 @@
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-md);
   }
 
   input::placeholder {
@@ -333,7 +329,7 @@
   }
 
   .unit {
-    font-size: var(--text-sm);
+    font: var(--font-body-sm);
     color: var(--color-text-muted);
   }
 
@@ -358,6 +354,7 @@
   }
 
   .focus-option {
+    font: var(--font-label);
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
@@ -366,8 +363,6 @@
     border: var(--space-px) solid var(--color-border-strong);
     border-radius: var(--radius-full);
     background: var(--color-surface);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
     cursor: pointer;
   }
 
@@ -414,9 +409,8 @@
   }
 
   .week thead th {
+    font: var(--font-overline);
     padding-block: var(--space-2);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-semibold);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -440,9 +434,8 @@
   }
 
   .weekday {
+    font: var(--font-label);
     padding-top: calc(var(--space-3) + var(--space-1));
-    font-size: var(--text-sm);
-    font-weight: var(--weight-medium);
   }
 
   tr.rest .weekday {
@@ -450,8 +443,8 @@
   }
 
   .empty {
+    font: var(--font-caption);
     margin: 0;
-    font-size: var(--text-xs);
     color: var(--color-text-muted);
   }
 
@@ -469,20 +462,19 @@
   }
 
   .summary-main {
-    font-size: var(--text-md);
-    font-weight: var(--weight-semibold);
+    font: var(--font-subheading);
   }
 
   .summary-sub {
-    font-size: var(--text-sm);
+    font: var(--font-body-sm);
     color: var(--color-text-muted);
   }
 
   .check {
+    font: var(--font-body-sm);
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    font-size: var(--text-sm);
     cursor: pointer;
   }
 

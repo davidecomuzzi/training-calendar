@@ -211,8 +211,8 @@
 
 <style>
   .hint {
+    font: var(--font-body-sm);
     margin: 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
 </style>

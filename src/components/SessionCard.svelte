@@ -183,9 +183,9 @@
     border-color: var(--color-border-strong);
   }
 
-  /* Inside the add box: the grey box is the frame. */
+  /* Inside the add box: no frame; Back above it marks the draft being written. */
   .card.embedded {
-    padding: 0 var(--space-1);
+    padding: 0;
     border: 0;
     background: none;
   }
@@ -197,6 +197,7 @@
   }
 
   .title {
+    font: var(--font-subheading);
     display: flex;
     flex: 1;
     flex-wrap: wrap;
@@ -204,8 +205,6 @@
     gap: var(--space-1-5);
     min-width: 0;
     margin: 0;
-    font-size: var(--text-sm);
-    font-weight: var(--weight-semibold);
   }
 
   /* "■ Strength" after the category: the marker sits in front of the option, as on the activity buttons. */
@@ -216,19 +215,18 @@
   }
 
   .status {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font: var(--font-caption);
     color: var(--color-text-muted);
   }
 
   .summary {
+    font: var(--font-body-sm);
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: var(--text-sm);
   }
 
   .summary li {
@@ -251,14 +249,14 @@
 
   /* Per hand: "L" / "R" before each hand's line. */
   .hand {
-    margin-inline-end: var(--space-1);
-    font-size: var(--text-xs);
+    font: var(--font-caption);
     font-weight: var(--weight-semibold);
+    margin-inline-end: var(--space-1);
   }
 
   .notes {
+    font: var(--font-body-sm);
     margin: 0;
-    font-size: var(--text-sm);
     color: var(--color-text-muted);
     white-space: pre-line;
   }
@@ -283,15 +281,13 @@
   }
 
   textarea {
+    font: var(--font-body-sm);
     width: 100%;
     padding: var(--space-1-5) var(--space-2);
     border: var(--space-px) solid var(--color-border-strong);
     border-radius: var(--radius-md);
     background: var(--color-surface);
     color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
-    line-height: var(--leading-base);
     resize: vertical;
   }
 

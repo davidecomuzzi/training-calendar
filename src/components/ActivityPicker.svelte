@@ -2,6 +2,7 @@
   // Category buttons for choosing an activity in one group (Training, Climbing or
   // Assessment). The group's name is in the view around it (`GroupNav`), so it is not repeated.
   import { GROUPS, type ActivityType, type GroupId } from '../lib/activities'
+  import Icon from './Icon.svelte'
 
   interface Props {
     /** Plan buttons carry the outline marker, log buttons the solid one. */
@@ -23,7 +24,9 @@
       {#each c.activities as a (a.type)}
         <button type="button" class="btn add-btn" aria-label={a.label} onclick={() => onpick(a.type)}>
           <span class="marker small" class:solid={kind === 'session'} style:--accent={`var(--color-${a.type})`} aria-hidden="true"></span>
-          {a.option}
+          <span class="option">{a.option}</span>
+          <!-- Leads on to the activity's exercises. -->
+          <Icon name="chevron-right" />
         </button>
       {/each}
     </div>
@@ -38,10 +41,9 @@
   }
 
   .add-cat-label {
+    font: var(--font-caption);
     margin: 0;
     padding-inline: var(--space-1);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
     color: var(--color-text-muted);
   }
 
@@ -52,10 +54,33 @@
     gap: var(--space-2);
   }
 
+  /* A row that leads on: marker, option, then a chevron at the right edge. */
   .add-btn {
     justify-content: flex-start;
     min-width: 0;
-    padding-inline: var(--space-2);
+    height: var(--size-control-lg);
+    padding-inline: var(--space-3);
     background: var(--color-surface);
+  }
+
+  .option {
+    flex: 1;
+    text-align: start;
+  }
+
+  .add-btn :global(.icon) {
+    color: var(--color-text-muted);
+    transition: transform var(--dur-fast) var(--ease-standard);
+  }
+
+  .add-btn:hover :global(.icon) {
+    color: var(--color-text);
+    transform: translateX(var(--space-0-5));
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .add-btn :global(.icon) {
+      transition: none;
+    }
   }
 </style>
