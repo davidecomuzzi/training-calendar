@@ -56,6 +56,7 @@ Any confirmed card can be reopened with Edit (it leaves the year view until conf
 
 ## Outdoor routes (added 2026-12-06)
 - An outdoor climbing log names the crag and the routes climbed, found by typing part of the route, sector or crag name (added 2026-12-06), or browsed (crag, then sector when it has several, then route), picked from the owner's route list (the Routes tab of the guidebook spreadsheet *Friuli e Terre di Confine*, exported as CSV and imported in the Library dialog). Each climb keeps route name, grade and sector. A new outdoor log starts at the crag of the last one. A day has one outdoor climbing session: logging again (or logging a plan) adds to it, possibly at another crag, and each route keeps its crag (added 2026-12-06).
+- Each climb records how it went: Onsight, Redpoint (optionally in how many tries), or Try with how many tries (added 2026-12-06).
 - The list stays in the browser and in backups; it is never part of the app (see `docs/decisions/003-route-list.md`).
 
 ## Out of scope for now

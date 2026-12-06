@@ -1,8 +1,22 @@
 <script lang="ts">
   // Outdoor climbing log editor, over the imported route list (Library): find a route by
   // typing its name, sector or crag, or browse: the crag, then (when it has several) the
-  // sector, then its routes. Each climb keeps its route, grade, sector and crag.
-  import { cragsOf, indexRoutes, routeText, sectorsAt, type ClimbEntry, type Route } from '../lib/routes'
+  // sector, then its routes. Each climb keeps its route, grade, sector and crag, and how
+  // it went: onsight, redpoint (and in how many tries, if entered), or tries without
+  // sending (and how many).
+  import {
+    CLIMB_STYLES,
+    cragsOf,
+    hasTries,
+    indexRoutes,
+    MAX_TRIES,
+    routeText,
+    sectorsAt,
+    STYLE_LABEL,
+    type ClimbEntry,
+    type ClimbStyle,
+    type Route,
+  } from '../lib/routes'
   import Icon from './Icon.svelte'
   import RouteSearch from './RouteSearch.svelte'
 
@@ -15,9 +29,12 @@
     oncrag: (crag: string) => void
     onadd: (routeId: number) => void
     onremove: (climbId: string) => void
+    onstyle: (climbId: string, style: ClimbStyle) => void
+    /** `undefined` clears a redpoint's count. */
+    ontries: (climbId: string, tries: number | undefined) => void
   }
 
-  let { id, routes, crag, climbs, oncrag, onadd, onremove }: Props = $props()
+  let { id, routes, crag, climbs, oncrag, onadd, onremove, onstyle, ontries }: Props = $props()
 
   const crags = $derived(cragsOf(routes))
   /** Searchable text of every route, folded once per route list. */
@@ -63,6 +80,29 @@
   }
 
   const sectorName = (name: string) => name || 'No sector'
+
+  /** Climbs whose tries field holds something that isn't a count (kept until fixed or left). */
+  let badTries = $state<Record<string, boolean>>({})
+
+  /** A count of tries, or blank (allowed on a redpoint: tries not counted). */
+  function setTries(c: ClimbEntry, value: string) {
+    if (value.trim() === '' && c.style === 'redpoint') {
+      badTries[c.id] = false
+      ontries(c.id, undefined)
+      return
+    }
+    const n = Number(value)
+    const ok = value.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= MAX_TRIES
+    badTries[c.id] = !ok
+    if (ok) ontries(c.id, n)
+  }
+
+  /** Leaving the field with no valid count puts the saved one back. */
+  function leaveTries(c: ClimbEntry, input: HTMLInputElement) {
+    if (!badTries[c.id]) return
+    badTries[c.id] = false
+    input.value = c.tries === undefined ? '' : String(c.tries)
+  }
 </script>
 
 <div class="climbs">
@@ -119,14 +159,45 @@
     <ul aria-label="Routes climbed">
       {#each climbs as c (c.id)}
         <li class="climb">
-          <span class="route">
-            <span class="name">{c.name}</span>
-            <span class="where">{c.crag !== crag ? `${c.crag} · ` : ''}{c.sector}{c.no ? ` · ${c.no}` : ''}</span>
-          </span>
-          <span class="grade">{c.grade}</span>
-          <button type="button" class="icon-btn small remove" aria-label={`Remove ${c.name} ${c.grade}`} onclick={() => onremove(c.id)}>
-            <Icon name="trash" />
-          </button>
+          <div class="climb-head">
+            <span class="route">
+              <span class="name">{c.name}</span>
+              <span class="where">{c.crag !== crag ? `${c.crag} · ` : ''}{c.sector}{c.no ? ` · ${c.no}` : ''}</span>
+            </span>
+            <span class="grade">{c.grade}</span>
+            <button type="button" class="icon-btn small remove" aria-label={`Remove ${c.name} ${c.grade}`} onclick={() => onremove(c.id)}>
+              <Icon name="trash" />
+            </button>
+          </div>
+          <div class="how">
+            <fieldset class="styles">
+              <legend class="sr-only">How {c.name} {c.grade} went</legend>
+              {#each CLIMB_STYLES as st (st)}
+                <label class="style">
+                  <input type="radio" name={`style-${c.id}`} value={st} checked={c.style === st} onchange={() => onstyle(c.id, st)} />
+                  {STYLE_LABEL[st]}
+                </label>
+              {/each}
+            </fieldset>
+            {#if hasTries(c.style)}
+              <!-- A try always has a count; a redpoint's is optional (blank: not counted). -->
+              <label class="tries">
+                {#if c.style === 'redpoint'}<span class="unit">in</span>{/if}
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max={MAX_TRIES}
+                  placeholder="–"
+                  value={c.tries ?? (c.style === 'try' ? 1 : '')}
+                  aria-invalid={badTries[c.id] || undefined}
+                  oninput={(e) => setTries(c, e.currentTarget.value)}
+                  onblur={(e) => leaveTries(c, e.currentTarget)}
+                />
+                <span class="unit">{c.tries === 1 || (c.style === 'try' && c.tries === undefined) ? 'try' : 'tries'}<span class="sr-only">{c.style === 'redpoint' ? ' to redpoint' : ' on'} {c.name}</span></span>
+              </label>
+            {/if}
+          </div>
         </li>
       {/each}
     </ul>
@@ -208,15 +279,126 @@
     list-style: none;
   }
 
-  /* Each climb in its own box, like finger exercises. */
+  /* Each climb in its own box, like finger exercises: the route, then how it went. */
   .climb {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
     border: var(--space-px) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);
+  }
+
+  .climb-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .how {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  /* Onsight, Redpoint, Try: small pill radios; none chosen until the user picks one. */
+  .styles {
+    display: flex;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .style {
+    font: var(--font-label);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: var(--size-control-sm);
+    padding-inline: var(--space-2);
+    border: var(--space-px) solid var(--color-border-strong);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text);
+    cursor: pointer;
+  }
+
+  .style:hover {
+    background: var(--color-control-hover);
+  }
+
+  .style:active {
+    background: var(--color-control-pressed);
+  }
+
+  .style:has(input:checked) {
+    border-color: var(--color-primary);
+    box-shadow: inset 0 0 0 var(--space-px) var(--color-primary);
+    font-weight: var(--weight-semibold);
+  }
+
+  .style:has(input:focus-visible) {
+    outline: var(--size-focus-ring) solid var(--color-focus-ring);
+    outline-offset: var(--space-0-5);
+  }
+
+  .style input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .tries {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .tries input {
+    font: var(--font-body-sm);
+    width: var(--size-num-input-narrow);
+    height: var(--size-control-sm);
+    padding: 0 var(--space-1);
+    border: var(--space-px) solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    appearance: textfield;
+  }
+
+  .tries input::-webkit-inner-spin-button,
+  .tries input::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  .tries input::placeholder {
+    color: var(--color-text-muted);
+  }
+
+  .tries input:hover {
+    border-color: var(--color-text-muted);
+  }
+
+  .tries input:focus-visible {
+    border-color: var(--color-focus-ring);
+    outline: var(--space-px) solid var(--color-focus-ring);
+    outline-offset: 0;
+  }
+
+  .tries input[aria-invalid='true'] {
+    border-color: var(--color-danger);
+    outline-color: var(--color-danger);
+  }
+
+  .unit {
+    font: var(--font-body-sm);
+    color: var(--color-text-muted);
   }
 
   .route {

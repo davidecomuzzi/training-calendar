@@ -12,12 +12,14 @@
     removeClimb,
     removeEntry,
     sessionsOn,
+    setClimbStyle,
+    setClimbTries,
     setCrag,
     updateEntry,
     type EntryOwner,
   } from '../lib/store.svelte'
   import { HAND_LABEL, valueLines } from '../lib/exercises'
-  import { climbsByCrag } from '../lib/routes'
+  import { climbsByCrag, styleText } from '../lib/routes'
   import ClimbList from './ClimbList.svelte'
   import ExerciseList from './ExerciseList.svelte'
   import Icon from './Icon.svelte'
@@ -134,6 +136,8 @@
         oncrag={(crag) => setCrag(owner.iso, owner.id, crag)}
         onadd={(routeId) => addClimb(owner.iso, owner.id, routeId)}
         onremove={(climbId) => removeClimb(owner.iso, owner.id, climbId)}
+        onstyle={(climbId, style) => setClimbStyle(owner.iso, owner.id, climbId, style)}
+        ontries={(climbId, tries) => setClimbTries(owner.iso, owner.id, climbId, tries)}
       />
     {/if}
   {:else}
@@ -145,7 +149,7 @@
             <li>
               <span class="climb">
                 <span>{c.name}</span>
-                <span class="where">{c.sector}</span>
+                <span class="where">{[c.sector, styleText(c)].filter(Boolean).join(' · ')}</span>
               </span>
               <span class="numbers">{c.grade}</span>
             </li>

@@ -16,12 +16,12 @@ import {
   type HandValues,
 } from './exercises'
 import { addDays, canLog, canPlan } from './dates'
-import { climbFrom, type ClimbEntry, type Route } from './routes'
+import { CLIMB_STYLES, climbFrom, hasTries, MAX_TRIES, type ClimbEntry, type ClimbStyle, type Route } from './routes'
 import type { PlannedDay } from './plan'
 
 export { ACTIVITIES, ACTIVITY_LABEL, CATEGORIES, GROUPS, type ActivityType } from './activities'
 export type { Exercise, ExerciseEntry } from './exercises'
-export type { ClimbEntry, Route } from './routes'
+export type { ClimbEntry, ClimbStyle, Route } from './routes'
 
 /** Something that was done. */
 export interface Session {
@@ -64,7 +64,7 @@ interface Data {
 }
 
 const STORAGE_KEY = 'training-calendar.v1'
-const VERSION = 10
+const VERSION = 11
 
 /** Conditioning exercises: pull-ups and biceps curls for strength, wrist twists for endurance (added in version 6). */
 const CONDITIONING_SEED: Omit<Exercise, 'id'>[] = [
@@ -146,9 +146,13 @@ function isClimb(x: unknown): x is ClimbEntry {
     isText(x.sector) &&
     isText(x.no) &&
     isText(x.name) &&
-    isText(x.grade)
+    isText(x.grade) &&
+    (x.style === undefined || CLIMB_STYLES.includes(x.style as ClimbStyle)) &&
+    (x.tries === undefined || isTries(x.tries))
   )
 }
+
+const isTries = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= MAX_TRIES
 
 /** Grip ids and names used by finger strength assessments up to version 7, which logged a load per grip. */
 const LEGACY_GRIPS: Record<string, string> = {
@@ -288,6 +292,7 @@ function seedLibrary(): Exercise[] {
  * Version 8 drops the separate assessment library and the grip results (see `migrateAssessments`).
  * Version 9 adds optional `rpe` and `hands` (per hand reps, kg, RPE) on exercise entries; older files load as they are.
  * Version 10 adds the imported route list (`routes`, empty in older files) and `crag` / `climbs` on outdoor climbing logs.
+ * Version 11 adds optional `style` (onsight, redpoint, try) and `tries` on climbs; older files load as they are.
  */
 function load(): Data {
   try {
@@ -872,6 +877,34 @@ export function removeClimb(iso: string, id: string, climbId: string) {
   if (!s?.climbs) return
   s.climbs = s.climbs.filter((c) => c.id !== climbId)
   if (!s.climbs.length) delete s.climbs
+  save()
+}
+
+/**
+ * Sets how a climb went. A try counts 1 try until changed; a redpoint counts tries only
+ * when entered; switching between the two keeps the count, and an onsight drops it.
+ */
+export function setClimbStyle(iso: string, id: string, climbId: string, style: ClimbStyle) {
+  const c = sessionAt(iso, id)?.climbs?.find((x) => x.id === climbId)
+  if (!c) return
+  c.style = style
+  if (style === 'try') c.tries ??= 1
+  else if (!hasTries(style)) delete c.tries
+  save()
+}
+
+/**
+ * Sets how many tries a try or a redpoint took (a whole number, 1 to MAX_TRIES);
+ * `undefined` clears a redpoint's count. Other values, and other styles, are ignored.
+ */
+export function setClimbTries(iso: string, id: string, climbId: string, tries: number | undefined) {
+  const c = sessionAt(iso, id)?.climbs?.find((x) => x.id === climbId)
+  if (!c || !hasTries(c.style)) return
+  if (tries === undefined) {
+    if (c.style !== 'redpoint') return
+    delete c.tries
+  } else if (isTries(tries)) c.tries = tries
+  else return
   save()
 }
 

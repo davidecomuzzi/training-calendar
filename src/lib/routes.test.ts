@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { climbFrom, climbsByCrag, cragsOf, fold, indexRoutes, parseCsv, readRoutes, routeText, searchRoutes, sectorsAt, type Route } from './routes'
+import { climbFrom, climbsByCrag, cragsOf, fold, indexRoutes, parseCsv, readRoutes, routeText, searchRoutes, sectorsAt, styleText, type Route } from './routes'
 
 // The header row of the Routes tab, and a few made-up rows in its shape.
 const HEADER = 'ID,Crag #,Crag,Province,Sector,No.,Route,Pitch,Grade,Length (m),Guide notes,Sent,Times logged,Guide page'
@@ -86,6 +86,17 @@ describe('crags and sectors', () => {
     const c = climbFrom(routes[2])
     expect(c).toMatchObject({ routeId: 3, crag: 'Erto', sector: 'Centrale', no: '1', name: 'PIP CRASH', grade: '7c' })
     expect(typeof c.id).toBe('string')
+  })
+
+  it('says how a climb went', () => {
+    expect(styleText({})).toBe('')
+    expect(styleText({ style: 'onsight' })).toBe('Onsight')
+    expect(styleText({ style: 'redpoint' })).toBe('Redpoint')
+    expect(styleText({ style: 'redpoint', tries: 4 })).toBe('Redpoint in 4 tries')
+    expect(styleText({ style: 'redpoint', tries: 1 })).toBe('Redpoint in 1 try')
+    expect(styleText({ style: 'try', tries: 1 })).toBe('1 try')
+    expect(styleText({ style: 'try', tries: 3 })).toBe('3 tries')
+    expect(styleText({ style: 'try' })).toBe('1 try')
   })
 
   it('groups climbs by crag in the order first climbed', () => {

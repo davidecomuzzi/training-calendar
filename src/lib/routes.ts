@@ -14,6 +14,16 @@ export interface Route {
   grade: string
 }
 
+/** How a route went: sent first go without beta, sent after working it, or tried without sending. */
+export type ClimbStyle = 'onsight' | 'redpoint' | 'try'
+
+export const CLIMB_STYLES: readonly ClimbStyle[] = ['onsight', 'redpoint', 'try']
+
+export const STYLE_LABEL: Record<ClimbStyle, string> = { onsight: 'Onsight', redpoint: 'Redpoint', try: 'Try' }
+
+/** Most tries one climb can record. */
+export const MAX_TRIES = 99
+
 /** A route climbed in a logged session: a snapshot, so it survives a new import or a removed list. */
 export interface ClimbEntry {
   id: string
@@ -24,6 +34,25 @@ export interface ClimbEntry {
   no: string
   name: string
   grade: string
+  /** Unset until chosen. */
+  style?: ClimbStyle
+  /** How many tries: with "try" always (1 or more), with "redpoint" when entered, never with "onsight". */
+  tries?: number
+}
+
+/** Styles that count tries. */
+export function hasTries(style: ClimbStyle | undefined): boolean {
+  return style === 'try' || style === 'redpoint'
+}
+
+const triesText = (n: number) => `${n} ${n === 1 ? 'try' : 'tries'}`
+
+/** "Onsight", "Redpoint in 4 tries", "3 tries": how a climb went, or '' when not chosen. */
+export function styleText(c: Pick<ClimbEntry, 'style' | 'tries'>): string {
+  if (!c.style) return ''
+  if (c.style === 'try') return triesText(c.tries ?? 1)
+  if (c.style === 'redpoint' && c.tries) return `Redpoint in ${triesText(c.tries)}`
+  return STYLE_LABEL[c.style]
 }
 
 /** Rows of a CSV text: double quotes, "" inside quotes, commas and line breaks in quotes, CRLF, a BOM. */

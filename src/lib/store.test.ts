@@ -48,6 +48,8 @@ import {
   summarize,
   backupName,
   importRoutes,
+  setClimbStyle,
+  setClimbTries,
   setCrag,
   addClimb,
   removeClimb,
@@ -539,7 +541,7 @@ describe('backup', () => {
     addSession('2026-11-02', 'climb-indoor', { notes: 'Backup test' })
     const before = summarize()
     const file = exportData()
-    expect(JSON.parse(file).version).toBe(10)
+    expect(JSON.parse(file).version).toBe(11)
 
     const read = readBackup(file)
     if (!('data' in read)) throw new Error(read.error)
@@ -678,6 +680,45 @@ describe('routes and climbs', () => {
     for (const s of [...sessionsOn(iso)]) removeSession(iso, s.id)
   })
 
+  it('records how each climb went: onsight, redpoint (with tries if entered), or tries', () => {
+    const iso = '2026-10-22'
+    const id = addSession(iso, 'climb-outdoor', { draft: true })
+    const climb = addClimb(iso, id, 11)!
+    const c = () => sessionsOn(iso).find((x) => x.id === id)!.climbs![0]
+    expect(c().style).toBeUndefined()
+
+    setClimbTries(iso, id, climb, 3)
+    expect(c().tries).toBeUndefined()
+    setClimbStyle(iso, id, climb, 'try')
+    expect(c()).toMatchObject({ style: 'try', tries: 1 })
+    setClimbTries(iso, id, climb, 3)
+    for (const bad of [0, -1, 2.5, 100, NaN]) setClimbTries(iso, id, climb, bad)
+    expect(c().tries).toBe(3)
+
+    // A try that became a redpoint keeps its count; the count can be changed or cleared.
+    setClimbStyle(iso, id, climb, 'redpoint')
+    expect(c()).toMatchObject({ style: 'redpoint', tries: 3 })
+    setClimbTries(iso, id, climb, 5)
+    expect(c().tries).toBe(5)
+    setClimbTries(iso, id, climb, undefined)
+    expect('tries' in c()).toBe(false)
+    // A try needs a count: clearing is ignored, and it starts at 1.
+    setClimbStyle(iso, id, climb, 'try')
+    setClimbTries(iso, id, climb, undefined)
+    expect(c().tries).toBe(1)
+    setClimbTries(iso, id, climb, 4)
+    setClimbStyle(iso, id, climb, 'onsight')
+    expect(c().style).toBe('onsight')
+    expect('tries' in c()).toBe(false)
+    setClimbTries(iso, id, climb, 2)
+    expect('tries' in c()).toBe(false)
+
+    const read = readBackup(exportData())
+    if (!('data' in read)) throw new Error(read.error)
+    expect(read.data.days[iso][0].climbs![0].style).toBe('onsight')
+    removeSession(iso, id)
+  })
+
   it('logs a plan into the outdoor session already there', () => {
     const iso = '2026-10-21'
     const logged = addSession(iso, 'climb-outdoor', { crag: 'Erto' })
@@ -717,7 +758,12 @@ describe('routes and climbs', () => {
               notes: '',
               crag: 'Erto',
               // Early version 10: a climb without its own crag takes the session's.
-              climbs: [{ id: 'c', routeId: 11, sector: 'S', no: '1', name: 'A', grade: '6a' }, { id: 'bad' }],
+              climbs: [
+                { id: 'c', routeId: 11, sector: 'S', no: '1', name: 'A', grade: '6a' },
+                { id: 'bad' },
+                { id: 'bad-style', routeId: 12, crag: 'Erto', sector: 'S', no: '2', name: 'B', grade: '6a', style: 'flash' },
+                { id: 'bad-tries', routeId: 13, crag: 'Erto', sector: 'S', no: '3', name: 'C', grade: '6a', style: 'try', tries: 0 },
+              ],
             },
           ],
         },
