@@ -94,9 +94,7 @@
                             {/each}
                           </ul>
                         {/if}
-                        {#if session.notes}
-                          <p class="notes">{session.notes}</p>
-                        {:else if !session.exercises?.length}
+                        {#if !session.exercises?.length}
                           <p class="notes">No values logged.</p>
                         {/if}
                       </div>

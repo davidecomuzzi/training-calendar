@@ -123,6 +123,11 @@ export function kgOnly(type: ActivityType): boolean {
   return type === 'assess-strength'
 }
 
+/** Outdoor climbing: logs name a crag and the routes climbed there, from the imported route list. */
+export function hasRoutes(type: ActivityType): boolean {
+  return type === 'climb-outdoor'
+}
+
 /** Finger training and finger assessments: exercises can be logged per hand and rated (RPE). */
 export function perHand(type: ActivityType): boolean {
   const own = libraryType(type)

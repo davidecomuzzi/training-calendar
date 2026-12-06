@@ -2,7 +2,8 @@
   import { tick } from 'svelte'
   import { GROUPS, type Activity, type ActivityType } from '../lib/activities'
   import { parseCount, parseKg } from '../lib/exercises'
-  import { addExercise, exercisesFor, removeExercise, updateExercise } from '../lib/store.svelte'
+  import { cragsOf, readRoutes, type Route } from '../lib/routes'
+  import { addExercise, exercisesFor, importRoutes, log, removeExercise, updateExercise } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 
   interface Props {
@@ -16,12 +17,57 @@
   const categories = GROUPS.find((g) => g.id === 'training')!.categories
 
   let dialog: HTMLDialogElement | undefined = $state()
+  let fileInput: HTMLInputElement | undefined = $state()
+  /** A route list read from a file, waiting for the user to confirm the import. */
+  let pending = $state<{ name: string; routes: Route[] } | null>(null)
+  let error = $state('')
+  /** After an import: what it said, and the list it replaced, for Undo. */
+  let imported = $state<{ text: string; previous: Route[] } | null>(null)
 
   $effect(() => {
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    else if (!open && dialog.open) dialog.close()
+    if (open && !dialog.open) {
+      pending = null
+      error = ''
+      imported = null
+      dialog.showModal()
+    } else if (!open && dialog.open) dialog.close()
   })
+
+  const fmt = new Intl.NumberFormat('en')
+
+  function routesText(routes: readonly Route[]): string {
+    const crags = cragsOf(routes).length
+    return `${fmt.format(crags)} ${crags === 1 ? 'crag' : 'crags'}, ${fmt.format(routes.length)} ${routes.length === 1 ? 'route' : 'routes'}`
+  }
+
+  async function chooseFile(e: Event) {
+    const input = e.currentTarget as HTMLInputElement
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    pending = null
+    error = ''
+    imported = null
+    const result = readRoutes(await file.text())
+    if ('error' in result) error = result.error
+    else pending = { name: file.name, routes: result.routes }
+  }
+
+  async function importPending() {
+    if (!pending) return
+    const previous = importRoutes(pending.routes)
+    imported = { text: `Imported ${routesText(pending.routes)}.`, previous }
+    pending = null
+    await tick()
+    dialog?.querySelector<HTMLButtonElement>('#routes-undo')?.focus()
+  }
+
+  function undoImport() {
+    if (!imported) return
+    importRoutes(imported.previous)
+    imported = null
+  }
 
   async function add(type: ActivityType) {
     const id = addExercise(type)
@@ -139,7 +185,10 @@
     <header class="head">
       <div>
         <h2 id="library-title">Exercise library</h2>
-        <p class="sub">Defaults fill in when you add an exercise to a day. Assessments use the same exercises.</p>
+        <p class="sub">
+          Defaults fill in when you add an exercise to a day. Assessments use the same exercises; outdoor climbing
+          uses your route list.
+        </p>
       </div>
       <button type="button" class="icon-btn" aria-label="Close" onclick={() => dialog?.close()}>
         <Icon name="close" />
@@ -155,6 +204,63 @@
           {/each}
         </section>
       {/each}
+
+      <section class="category" aria-labelledby="category-routes">
+        <h3 id="category-routes">Climbing</h3>
+        <section class="group" aria-labelledby="group-routes">
+          <div class="group-head">
+            <h4 id="group-routes">
+              <span class="swatch" style:background="var(--color-climb-outdoor)" aria-hidden="true"></span>
+              Outdoor routes
+            </h4>
+            <button type="button" class="text-btn" onclick={() => fileInput?.click()}>Import routes CSV…</button>
+          </div>
+          <input
+            bind:this={fileInput}
+            class="sr-only"
+            type="file"
+            accept="text/csv,.csv"
+            tabindex="-1"
+            aria-hidden="true"
+            onchange={chooseFile}
+          />
+          <p class="empty">
+            {#if log.routes.length}
+              {routesText(log.routes)} to pick from when you log outdoor climbing.
+            {:else}
+              No route list yet. Export the Routes tab of your guidebook spreadsheet as CSV (ID, Crag, Sector, No.,
+              Route, Grade) and import it here. It stays in this browser and in your backups.
+            {/if}
+          </p>
+          <div role="alert">
+            {#if error}
+              <p class="error">{error}</p>
+            {/if}
+          </div>
+          {#if pending}
+            <div class="confirm">
+              <p><strong>{pending.name}</strong> has {routesText(pending.routes)}.</p>
+              {#if log.routes.length}
+                <p>Importing replaces your current list. Logged climbs keep their route, grade and sector.</p>
+              {/if}
+              <div class="actions">
+                <button type="button" class="btn btn-primary" onclick={importPending}>
+                  {log.routes.length ? 'Replace route list' : 'Import routes'}
+                </button>
+                <button type="button" class="btn" onclick={() => (pending = null)}>Cancel</button>
+              </div>
+            </div>
+          {/if}
+          <div role="status">
+            {#if imported}
+              <p class="done">
+                {imported.text}
+                <button type="button" class="text-btn" id="routes-undo" onclick={undoImport}>Undo</button>
+              </p>
+            {/if}
+          </div>
+        </section>
+      </section>
     </div>
 
     <footer class="foot">
@@ -337,6 +443,41 @@
   input:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: var(--space-0-5);
+  }
+
+  .error {
+    font: var(--font-body-sm);
+    margin: 0;
+    color: var(--color-danger);
+  }
+
+  .confirm {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+  }
+
+  .confirm p {
+    font: var(--font-body-sm);
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .done {
+    font: var(--font-body-sm);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
   }
 
   .empty,

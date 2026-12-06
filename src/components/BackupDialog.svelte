@@ -45,7 +45,7 @@
 
   function countText(s: DataSummary): string {
     const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
-    return `${n(s.sessions, 'logged session', 'logged sessions')}, ${n(s.plans, 'plan', 'plans')}, ${n(s.exercises, 'library exercise', 'library exercises')}`
+    return `${n(s.sessions, 'logged session', 'logged sessions')}, ${n(s.plans, 'plan', 'plans')}, ${n(s.exercises, 'library exercise', 'library exercises')}, ${n(s.routes, 'route', 'routes')}`
   }
 
   function download() {

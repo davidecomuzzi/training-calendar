@@ -1,7 +1,7 @@
 // All app data and every action that changes it. Components never touch
 // localStorage directly; each action saves after it mutates.
 
-import { ACTIVITY_TYPES, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
+import { ACTIVITY_TYPES, hasRoutes, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
 import {
   copyEntries,
   entryFrom,
@@ -16,10 +16,12 @@ import {
   type HandValues,
 } from './exercises'
 import { addDays, canLog, canPlan } from './dates'
+import { climbFrom, type ClimbEntry, type Route } from './routes'
 import type { PlannedDay } from './plan'
 
 export { ACTIVITIES, ACTIVITY_LABEL, CATEGORIES, GROUPS, type ActivityType } from './activities'
 export type { Exercise, ExerciseEntry } from './exercises'
+export type { ClimbEntry, Route } from './routes'
 
 /** Something that was done. */
 export interface Session {
@@ -31,6 +33,10 @@ export interface Session {
   /** Not confirmed yet: editable, and not shown or counted in the year view. */
   draft?: boolean
   exercises?: ExerciseEntry[]
+  /** Outdoor climbing: the crag routes are picked from now (the last one chosen). */
+  crag?: string
+  /** Outdoor climbing: routes climbed that day, each with its crag. */
+  climbs?: ClimbEntry[]
 }
 
 /** Something that is planned for a day. */
@@ -53,10 +59,12 @@ interface Data {
   days: ByDay<Session>
   plans: ByDay<Plan>
   library: Exercise[]
+  /** Crags and routes for outdoor climbing logs, imported from a CSV; empty until then. */
+  routes: Route[]
 }
 
 const STORAGE_KEY = 'training-calendar.v1'
-const VERSION = 9
+const VERSION = 10
 
 /** Conditioning exercises: pull-ups and biceps curls for strength, wrist twists for endurance (added in version 6). */
 const CONDITIONING_SEED: Omit<Exercise, 'id'>[] = [
@@ -114,6 +122,34 @@ function isEntry(x: unknown): x is ExerciseEntry {
   )
 }
 
+const isText = (x: unknown) => typeof x === 'string'
+
+function isRoute(x: unknown): x is Route {
+  return (
+    isObject(x) &&
+    typeof x.id === 'number' &&
+    Number.isInteger(x.id) &&
+    isText(x.crag) &&
+    isText(x.sector) &&
+    isText(x.no) &&
+    isText(x.name) &&
+    isText(x.grade)
+  )
+}
+
+function isClimb(x: unknown): x is ClimbEntry {
+  return (
+    isObject(x) &&
+    typeof x.id === 'string' &&
+    typeof x.routeId === 'number' &&
+    (x.crag === undefined || isText(x.crag)) &&
+    isText(x.sector) &&
+    isText(x.no) &&
+    isText(x.name) &&
+    isText(x.grade)
+  )
+}
+
 /** Grip ids and names used by finger strength assessments up to version 7, which logged a load per grip. */
 const LEGACY_GRIPS: Record<string, string> = {
   'half-crimp-lift': 'Half crimp lift',
@@ -130,11 +166,12 @@ function isResult(x: unknown): x is LegacyResult {
   return isObject(x) && typeof x.grip === 'string' && x.grip in LEGACY_GRIPS && isWeight(x.kg)
 }
 
-/** Keeps valid exercise entries (and version 7 grip results, for migration); drops a field when none are left. */
-function cleanEntries<T extends { exercises?: unknown; results?: unknown }>(item: T): T {
+/** Keeps valid exercise entries, climbs (and version 7 grip results, for migration); drops a field when none are left. */
+function cleanEntries<T extends { exercises?: unknown; results?: unknown; climbs?: unknown }>(item: T): T {
   for (const [key, valid] of [
     ['exercises', isEntry],
     ['results', isResult],
+    ['climbs', isClimb],
   ] as const) {
     if (item[key] === undefined) continue
     const raw = item[key]
@@ -153,7 +190,8 @@ function isSession(s: unknown): s is Session {
     ACTIVITY_TYPES.has(s.type) &&
     typeof s.notes === 'string' &&
     (s.planId === undefined || typeof s.planId === 'string') &&
-    (s.draft === undefined || typeof s.draft === 'boolean')
+    (s.draft === undefined || typeof s.draft === 'boolean') &&
+    (s.crag === undefined || typeof s.crag === 'string')
   )
 }
 
@@ -249,6 +287,7 @@ function seedLibrary(): Exercise[] {
  * strength and endurance (see LEGACY_TYPES); exercises, sessions and plans move with them.
  * Version 8 drops the separate assessment library and the grip results (see `migrateAssessments`).
  * Version 9 adds optional `rpe` and `hands` (per hand reps, kg, RPE) on exercise entries; older files load as they are.
+ * Version 10 adds the imported route list (`routes`, empty in older files) and `crag` / `climbs` on outdoor climbing logs.
  */
 function load(): Data {
   try {
@@ -261,7 +300,7 @@ function load(): Data {
 }
 
 function emptyData(): Data {
-  return { days: {}, plans: {}, library: seedLibrary() }
+  return { days: {}, plans: {}, library: seedLibrary(), routes: [] }
 }
 
 /** The stored file, as read back (any version). */
@@ -270,6 +309,7 @@ interface Saved {
   days?: unknown
   plans?: unknown
   library?: unknown
+  routes?: unknown
 }
 
 /** Data from a saved file of any version up to this one, migrated and with invalid items dropped. */
@@ -281,15 +321,20 @@ function fromSaved(parsed: Saved): Data {
       if (!library.some((e) => e.type === x.type && e.name === x.name)) library.push({ ...x, id: crypto.randomUUID() })
     }
   }
-  const data = { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library }
+  const routes = Array.isArray(parsed.routes) ? parsed.routes.filter(isRoute) : []
+  const data = { days: readByDay(parsed.days, isSession), plans: readByDay(parsed.plans, isPlan), library, routes }
   if ((parsed.version ?? 0) < 8) migrateAssessments(data)
+  // Early version 10 climbs had no crag of their own: they take their session's.
+  for (const list of Object.values(data.days)) {
+    for (const s of list) for (const c of s.climbs ?? []) c.crag ??= s.crag ?? ''
+  }
   return data
 }
 
 export const log = $state<Data>(load())
 
 function serialize(data: Data): string {
-  return JSON.stringify({ version: VERSION, days: data.days, plans: data.plans, library: data.library })
+  return JSON.stringify({ version: VERSION, days: data.days, plans: data.plans, library: data.library, routes: data.routes })
 }
 
 function save() {
@@ -302,7 +347,7 @@ function save() {
 
 // Backup: a JSON file in the same shape as the stored data
 
-/** Everything (logs, plans, library) as the text of a backup file. */
+/** Everything (logs, plans, library, route list) as the text of a backup file. */
 export function exportData(): string {
   return serialize(log)
 }
@@ -317,11 +362,12 @@ export interface DataSummary {
   sessions: number
   plans: number
   exercises: number
+  routes: number
 }
 
 export function summarize(data: Data = log): DataSummary {
   const count = (byDay: ByDay<unknown>) => Object.values(byDay).reduce((n, list) => n + list.length, 0)
-  return { sessions: count(data.days), plans: count(data.plans), exercises: data.library.length }
+  return { sessions: count(data.days), plans: count(data.plans), exercises: data.library.length, routes: data.routes.length }
 }
 
 export type Backup = Data
@@ -353,6 +399,7 @@ export function replaceData(data: Backup): Backup {
   log.days = data.days
   log.plans = data.plans
   log.library = data.library
+  log.routes = data.routes
   save()
   return previous
 }
@@ -442,13 +489,42 @@ export function restoreWeights(changes: readonly WeightChange[]) {
 }
 
 /**
- * Confirms a draft log: it becomes a logged session shown in the year view.
+ * The session a new log of `type` on `iso` joins instead of starting another: outdoor
+ * climbing keeps one session per day (the first one), however many times it is logged.
+ */
+export function sessionToJoin(iso: string, type: ActivityType): Session | undefined {
+  return hasRoutes(type) ? sessionsOn(iso).find((s) => s.type === type) : undefined
+}
+
+/**
+ * Folds every other outdoor climbing session of the day into the first one: climbs
+ * (a route already there is not repeated), notes, plan and crag. The result is confirmed.
+ */
+function consolidate(iso: string, type: ActivityType) {
+  const [target, ...rest] = sessionsOn(iso).filter((s) => s.type === type)
+  if (!target || !rest.length) return
+  for (const s of rest) {
+    for (const c of s.climbs ?? []) {
+      if (!target.climbs?.some((t) => t.routeId === c.routeId)) (target.climbs ??= []).push(c)
+    }
+    target.notes = [target.notes, s.notes].filter((n) => n.trim()).join('\n\n')
+    target.planId ??= s.planId
+    if (s.crag) target.crag = s.crag
+    drop(log.days, iso, s.id)
+  }
+  delete target.draft
+}
+
+/**
+ * Confirms a draft log: it becomes a logged session shown in the year view. Outdoor
+ * climbing joins the day's other outdoor session (`sessionToJoin` gives the one kept).
  * Returns the library weights a finger strength assessment changed (see `applyAssessment`).
  */
 export function confirmSession(iso: string, id: string): WeightChange[] {
   const s = log.days[iso]?.find((x) => x.id === id)
   if (!s) return []
   delete s.draft
+  if (hasRoutes(s.type)) consolidate(iso, s.type)
   // Finger strength assessments list every lift: the ones left without a load were not tested.
   if (kgOnly(s.type) && s.exercises) {
     s.exercises = s.exercises.filter((e) => e.weight !== null)
@@ -467,9 +543,14 @@ export function editSession(iso: string, id: string) {
   save()
 }
 
+/** Adds a logged session; a draft outdoor climbing log starts at the crag of the last one (`lastCrag`). */
 export function addSession(iso: string, type: ActivityType, extra: Partial<Omit<Session, 'id' | 'type'>> = {}): string {
   const id = crypto.randomUUID()
   const session: Session = { id, type, notes: '', ...extra }
+  if (session.draft && hasRoutes(type) && session.crag === undefined) {
+    const crag = lastCrag(iso)
+    if (crag) session.crag = crag
+  }
   push(log.days, iso, session)
   save()
   return id
@@ -664,11 +745,20 @@ export function shiftPlan(iso: string, id: string, days: number): string | undef
 /**
  * Starts logging a planned session: a draft log with the plan's type, note and
  * exercises, to adjust to what was actually done and then confirm with
- * `confirmSession`. Returns the new session id.
+ * `confirmSession`. Returns the new session id. Outdoor climbing already logged that
+ * day reopens that session instead (one per day, see `sessionToJoin`).
  */
 export function completePlan(iso: string, planId: string): string | undefined {
   const plan = plansOn(iso).find((p) => p.id === planId)
   if (!plan) return undefined
+  // Outdoor climbing already logged that day: reopen that session for this plan.
+  const joined = sessionToJoin(iso, plan.type)
+  if (joined) {
+    joined.planId ??= planId
+    joined.draft = true
+    save()
+    return joined.id
+  }
   const extra: Partial<Session> = { notes: plan.note, planId, draft: true }
   if (plan.exercises?.length) extra.exercises = copyEntries(plan.exercises)
   return addSession(iso, plan.type, extra)
@@ -739,6 +829,60 @@ export function exerciseType(entry: ExerciseEntry): ActivityType | undefined {
 /** Current library name, or the saved snapshot if the exercise was deleted. */
 export function entryName(entry: ExerciseEntry): string {
   return log.library.find((x) => x.id === entry.exerciseId)?.name || entry.name || 'Exercise'
+}
+
+// Route list and climbs (outdoor climbing logs)
+
+/** Replaces the route list with an imported one; returns the list it replaced, for Undo. Logged climbs keep their snapshots. */
+export function importRoutes(routes: Route[]): Route[] {
+  const previous = $state.snapshot(log.routes) as Route[]
+  log.routes = routes
+  save()
+  return previous
+}
+
+function sessionAt(iso: string, id: string): Session | undefined {
+  return log.days[iso]?.find((x) => x.id === id)
+}
+
+/** Sets the crag routes are picked from; climbs at other crags that day stay. */
+export function setCrag(iso: string, id: string, crag: string) {
+  const s = sessionAt(iso, id)
+  if (!s) return
+  if (crag) s.crag = crag
+  else delete s.crag
+  save()
+}
+
+/** Adds a route of the list to a log, as a snapshot; the log's crag becomes the route's. Returns the climb id. */
+export function addClimb(iso: string, id: string, routeId: number): string | undefined {
+  const s = sessionAt(iso, id)
+  const route = log.routes.find((r) => r.id === routeId)
+  if (!s || !route) return undefined
+  s.crag = route.crag
+  const climb = climbFrom(route)
+  if (s.climbs) s.climbs.push(climb)
+  else s.climbs = [climb]
+  save()
+  return climb.id
+}
+
+export function removeClimb(iso: string, id: string, climbId: string) {
+  const s = sessionAt(iso, id)
+  if (!s?.climbs) return
+  s.climbs = s.climbs.filter((c) => c.id !== climbId)
+  if (!s.climbs.length) delete s.climbs
+  save()
+}
+
+/** Crag of the most recent confirmed log with routes on or before `iso` that is still in the route list. */
+export function lastCrag(iso: string): string | undefined {
+  for (const day of Object.keys(log.days).filter((d) => d <= iso).sort().reverse()) {
+    for (const s of [...log.days[day]].reverse()) {
+      if (!s.draft && hasRoutes(s.type) && s.crag && log.routes.some((r) => r.crag === s.crag)) return s.crag
+    }
+  }
+  return undefined
 }
 
 // Exercise entries on a logged session or a plan

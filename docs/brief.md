@@ -8,13 +8,13 @@ One person (the owner), on a desktop browser. No accounts, no sharing.
 
 ## Top tasks
 1. See the year: which days were finger training, conditioning, climbing or bouldering days.
-2. Click a day to add or edit what was done (activity type and notes).
+2. Click a day to add or edit what was done (activity type and details: exercises, or routes outdoors). No free-text notes (removed 2026-12-06).
 3. Spot gaps and streaks quickly.
 
 ## Scope of version 1 (built feature by feature)
 - Year overview in one viewport, days organised in Monday-first ISO weeks.
 - Day colour shows the activity. Training: Finger training (Strength, Endurance), Conditioning (Strength, Endurance). Climbing: Climbing (Indoor, Outdoor), Bouldering (Indoor, Outdoor). Assessment (tests): Fingers (Strength, Endurance), Conditioning (Strength); an assessment uses the exercises of the activity it tests (a finger strength assessment uses the finger strength lifts: Half crimp lift, Talon grip lift, Roller lift); a finger strength assessment records only the load in kg per lift (one set of one rep), with the last assessed value shown; confirming it sets each tested lift's library weight to 80% of the load, rounded up to a whole kg (unless a later assessment of that lift exists), with Undo in the toast; an assessment uses the colour of the matching training . No totals on the main page; the header holds only the year and the Exercise library / Assessments / Plan training cycle buttons. Several sessions on one day show a split colour.
-- Day panel, always visible beside the year view: list of sessions, each with type and notes.
+- Day panel, always visible beside the year view: list of sessions, each with type and details.
 - Data kept in the browser (localStorage).
 
 ## Planning (added 2026-11-24)
@@ -45,7 +45,7 @@ One person (the owner), on a desktop browser. No accounts, no sharing.
 ## Plan, confirm, log, confirm (added 2026-11-24)
 1. Plan a session: pick an activity and its details open in the same box (back arrow to choose again, which drops the draft); a draft plan, prefilled from the last session of that type; edit the exercises.
 2. Confirm plan: it becomes Planned, read-only, and shows in the year view. It stays in the Planning section until its day comes; from that day on it sits in the Logging section, waiting to be logged (changed 2026-11-25).
-3. Log session (on today or a past day): planned sessions, e.g. from the training cycle, come first in Logging, with other logging below under the Training, Climbing and Assessment tabs; a draft log prefilled from the plan; adjust it to what was actually done and add notes.
+3. Log session (on today or a past day): planned sessions, e.g. from the training cycle, come first in Logging, with other logging below under the Training, Climbing and Assessment tabs; a draft log prefilled from the plan; adjust it to what was actually done.
    Or move it: "‹ Mon" and "Wed ›" move a confirmed plan, with its exercises, one day earlier or later (Undo in the toast). Each is offered only when its target day is tomorrow or later, so today's plan can only move ahead and a plan can't be moved onto today or into the past.
 4. Confirm log: it becomes Logged, read-only, and the day turns solid in the year view.
 Any confirmed card can be reopened with Edit (it leaves the year view until confirmed again). Logging without a plan follows the same draft then confirm steps. Cycles add confirmed plans directly.
@@ -54,8 +54,12 @@ Any confirmed card can be reopened with Edit (it leaves the year view until conf
 - Sessions can be logged (Log session, or Done on a plan) only on today or past days.
 - Training can be planned from the day panel (Plan buttons) only from tomorrow on; today is for logging only. A cycle (Plan training cycle) may start on any date, past ones included, for a block already under way; its past days show as missed plans until logged. Past plans stay visible as missed and can still be deleted.
 
+## Outdoor routes (added 2026-12-06)
+- An outdoor climbing log names the crag and the routes climbed, found by typing part of the route, sector or crag name (added 2026-12-06), or browsed (crag, then sector when it has several, then route), picked from the owner's route list (the Routes tab of the guidebook spreadsheet *Friuli e Terre di Confine*, exported as CSV and imported in the Library dialog). Each climb keeps route name, grade and sector. A new outdoor log starts at the crag of the last one. A day has one outdoor climbing session: logging again (or logging a plan) adds to it, possibly at another crag, and each route keeps its crag (added 2026-12-06).
+- The list stays in the browser and in backups; it is never part of the app (see `docs/decisions/003-route-list.md`).
+
 ## Out of scope for now
-Durations, intensity, location, charts, sync between devices, accounts, a backend.
+Durations, intensity, charts, sync between devices, accounts, a backend. Location only as the crag of outdoor climbing logs.
 
 ## Success
 Logging a session takes under 10 seconds, and the year view reads at a glance without scrolling on a laptop screen.

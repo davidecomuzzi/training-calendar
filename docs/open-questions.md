@@ -6,4 +6,7 @@
 - **Phone layout**: the year view and side panel are built for a desktop-width screen; a small-screen layout is not designed yet.
 - **Cycles as objects**: a cycle is written as individual day plans tagged with its name. There is no "edit or delete a whole cycle" yet; plans are removed per day or overwritten by applying a new cycle with Replace on.
 - **Per-set detail**: one sets × reps × weight line per exercise. Varying reps or load per set is not supported yet.
+- **Notes**: the notes field was removed from the interface on 2026-12-06. Notes already written stay in the stored data and backups but are not shown; bring them back, or drop them from the data, if wanted.
+- **One session per day**: only outdoor climbing folds repeated logs of a day into one session; other activities can still be logged several times a day.
+- **Outdoor routes, next steps**: per climb only route, grade and sector for now. Not yet: style (onsight, flash, redpoint, top-rope, attempt, repeat as in the spreadsheet), tries, felt grade, stars; routes missing from the list (added by hand); planned projects on outdoor plans; outdoor bouldering; editing or merging the route list in the app (an import replaces it). Route names and grades come from OCR of the guide and may carry typos.
 - **Colours**: activity colours are a first proposal; change them in `design/tokens.json`.

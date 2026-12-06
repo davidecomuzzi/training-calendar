@@ -47,7 +47,15 @@ import {
   replaceData,
   summarize,
   backupName,
+  importRoutes,
+  setCrag,
+  addClimb,
+  removeClimb,
+  lastCrag,
+  sessionToJoin,
+  log,
 } from './store.svelte'
+import type { Route } from './routes'
 
 // No localStorage in the test runner: the store starts empty with the seed library.
 
@@ -531,7 +539,7 @@ describe('backup', () => {
     addSession('2026-11-02', 'climb-indoor', { notes: 'Backup test' })
     const before = summarize()
     const file = exportData()
-    expect(JSON.parse(file).version).toBe(9)
+    expect(JSON.parse(file).version).toBe(10)
 
     const read = readBackup(file)
     if (!('data' in read)) throw new Error(read.error)
@@ -540,7 +548,7 @@ describe('backup', () => {
     const empty = readBackup(JSON.stringify({ version: 9, days: {}, plans: {}, library: [] }))
     if (!('data' in empty)) throw new Error(empty.error)
     const previous = replaceData(empty.data)
-    expect(summarize()).toEqual({ sessions: 0, plans: 0, exercises: 0 })
+    expect(summarize()).toEqual({ sessions: 0, plans: 0, exercises: 0, routes: 0 })
     expect(sessionsOn('2026-11-02')).toEqual([])
 
     replaceData(previous)
@@ -565,5 +573,161 @@ describe('backup', () => {
 
   it('names the file by day', () => {
     expect(backupName('2026-12-03')).toBe('training-calendar-2026-12-03.json')
+  })
+})
+
+describe('routes and climbs', () => {
+  const ROUTES: Route[] = [
+    { id: 10, crag: 'Erto', sector: 'Piccolo Eden', no: '10', name: 'S.N.', grade: '6a' },
+    { id: 11, crag: 'Erto', sector: 'Piccolo Eden', no: '11', name: 'IPOCRISIA', grade: '6b' },
+    { id: 200, crag: 'Casso', sector: 'Anfiteatro', no: '1', name: 'Via', grade: '7a' },
+  ]
+
+  it('imports a route list, with undo', () => {
+    const previous = importRoutes(ROUTES)
+    expect(log.routes.map((r) => r.id)).toEqual([10, 11, 200])
+    importRoutes(previous)
+    expect(log.routes).toEqual(previous)
+    importRoutes(ROUTES)
+  })
+
+  it('logs routes at a crag as snapshots, and keeps them when the crag changes', () => {
+    const iso = '2026-10-04'
+    const id = addSession(iso, 'climb-outdoor', { draft: true })
+    setCrag(iso, id, 'Erto')
+    const climb = addClimb(iso, id, 11)!
+    addClimb(iso, id, 10)
+    expect(addClimb(iso, id, 999)).toBeUndefined()
+    const s = () => sessionsOn(iso).find((x) => x.id === id)!
+    expect(s().crag).toBe('Erto')
+    expect(s().climbs!.map((c) => [c.crag, c.name, c.grade, c.sector])).toEqual([
+      ['Erto', 'IPOCRISIA', '6b', 'Piccolo Eden'],
+      ['Erto', 'S.N.', '6a', 'Piccolo Eden'],
+    ])
+
+    removeClimb(iso, id, climb)
+    expect(s().climbs!.map((c) => c.routeId)).toEqual([10])
+
+    // Afternoon at another crag: the morning's routes stay.
+    setCrag(iso, id, 'Casso')
+    addClimb(iso, id, 200)
+    expect(s().crag).toBe('Casso')
+    expect(s().climbs!.map((c) => [c.crag, c.routeId])).toEqual([
+      ['Erto', 10],
+      ['Casso', 200],
+    ])
+
+    // A route found at another crag moves the log there.
+    setCrag(iso, id, 'Erto')
+    addClimb(iso, id, 11)
+    expect(s().crag).toBe('Erto')
+    addClimb(iso, id, 200)
+    expect(s().crag).toBe('Casso')
+
+    // Snapshots outlive the route list.
+    const previous = importRoutes([])
+    expect(s().climbs![1].name).toBe('Via')
+    importRoutes(previous)
+    removeSession(iso, id)
+  })
+
+  it('starts a new outdoor draft at the crag of the last confirmed one', () => {
+    const before = addSession('2026-10-10', 'climb-outdoor', { draft: true })
+    setCrag('2026-10-10', before, 'Casso')
+    expect(lastCrag('2026-10-11')).toBeUndefined()
+    confirmSession('2026-10-10', before)
+    expect(lastCrag('2026-10-11')).toBe('Casso')
+    expect(lastCrag('2026-10-09')).toBeUndefined()
+
+    const next = addSession('2026-10-11', 'climb-outdoor', { draft: true })
+    expect(sessionsOn('2026-10-11').find((x) => x.id === next)!.crag).toBe('Casso')
+    const indoor = addSession('2026-10-11', 'climb-indoor', { draft: true })
+    expect('crag' in sessionsOn('2026-10-11').find((x) => x.id === indoor)!).toBe(false)
+    removeSession('2026-10-10', before)
+    removeSession('2026-10-11', next)
+    removeSession('2026-10-11', indoor)
+  })
+
+  it('keeps one outdoor session per day', () => {
+    const iso = '2026-10-20'
+    expect(sessionToJoin(iso, 'climb-outdoor')).toBeUndefined()
+    const first = addSession(iso, 'climb-outdoor', { draft: true, crag: 'Erto', notes: 'Morning' })
+    addClimb(iso, first, 11)
+    confirmSession(iso, first)
+    expect(sessionToJoin(iso, 'climb-outdoor')?.id).toBe(first)
+    expect(sessionToJoin(iso, 'climb-indoor')).toBeUndefined()
+
+    // A second log of the day (e.g. two drafts) folds into the first on confirm.
+    const second = addSession(iso, 'climb-outdoor', { draft: true, crag: 'Casso', notes: 'Afternoon' })
+    addClimb(iso, second, 11)
+    addClimb(iso, second, 200)
+    confirmSession(iso, second)
+    const day = sessionsOn(iso).filter((s) => s.type === 'climb-outdoor')
+    expect(day.map((s) => s.id)).toEqual([first])
+    expect(day[0].climbs!.map((c) => c.routeId)).toEqual([11, 200])
+    expect(day[0].notes).toBe('Morning\n\nAfternoon')
+    expect(day[0].crag).toBe('Casso')
+    expect(day[0].draft).toBeUndefined()
+
+    // Other activities still log separately.
+    const a = addSession(iso, 'climb-indoor', { draft: true })
+    const b = addSession(iso, 'climb-indoor', { draft: true })
+    confirmSession(iso, a)
+    confirmSession(iso, b)
+    expect(sessionsOn(iso).filter((s) => s.type === 'climb-indoor').length).toBe(2)
+    for (const s of [...sessionsOn(iso)]) removeSession(iso, s.id)
+  })
+
+  it('logs a plan into the outdoor session already there', () => {
+    const iso = '2026-10-21'
+    const logged = addSession(iso, 'climb-outdoor', { crag: 'Erto' })
+    const plan = addPlan(iso, 'climb-outdoor')
+    expect(completePlan(iso, plan)).toBe(logged)
+    const s = sessionsOn(iso)
+    expect(s.length).toBe(1)
+    expect(s[0]).toMatchObject({ id: logged, planId: plan, draft: true })
+    removeSession(iso, logged)
+    removePlan(iso, plan)
+  })
+
+  it('keeps routes and climbs in backups, and gives older backups an empty list', () => {
+    const iso = '2026-10-12'
+    const id = addSession(iso, 'climb-outdoor', { draft: true, crag: 'Erto' })
+    addClimb(iso, id, 11)
+    const read = readBackup(exportData())
+    if (!('data' in read)) throw new Error(read.error)
+    expect(read.data.routes.length).toBe(3)
+    expect(read.data.days[iso].find((x) => x.id === id)!.climbs![0].routeId).toBe(11)
+    removeSession(iso, id)
+
+    const old = readBackup(JSON.stringify({ version: 9, days: {}, plans: {}, library: [] }))
+    if (!('data' in old)) throw new Error(old.error)
+    expect(old.data.routes).toEqual([])
+  })
+
+  it('drops invalid routes and climbs from a file', () => {
+    const read = readBackup(
+      JSON.stringify({
+        version: 10,
+        days: {
+          '2026-10-13': [
+            {
+              id: 'a',
+              type: 'climb-outdoor',
+              notes: '',
+              crag: 'Erto',
+              // Early version 10: a climb without its own crag takes the session's.
+              climbs: [{ id: 'c', routeId: 11, sector: 'S', no: '1', name: 'A', grade: '6a' }, { id: 'bad' }],
+            },
+          ],
+        },
+        plans: {},
+        library: [],
+        routes: [ROUTES[0], { id: 'x', crag: 'Erto' }],
+      }),
+    )
+    if (!('data' in read)) throw new Error(read.error)
+    expect(read.data.routes).toEqual([ROUTES[0]])
+    expect(read.data.days['2026-10-13'][0].climbs!.map((c) => [c.id, c.crag])).toEqual([['c', 'Erto']])
   })
 })

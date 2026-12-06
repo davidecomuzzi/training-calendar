@@ -1,9 +1,24 @@
 <script lang="ts">
   // One card for both faces of a training: a plan and a logged session.
   // Draft: editable, dashed, with a Confirm action. Confirmed: read-only summary.
-  import { ACTIVITY_LABEL, CATEGORY_LABEL, kgOnly, OPTION_LABEL, type ActivityType } from '../lib/activities'
-  import { addEntry, entriesOf, entryName, exercisesFor, removeEntry, updateEntry, type EntryOwner } from '../lib/store.svelte'
+  import { ACTIVITY_LABEL, CATEGORY_LABEL, hasRoutes, kgOnly, OPTION_LABEL, type ActivityType } from '../lib/activities'
+  import {
+    addClimb,
+    addEntry,
+    entriesOf,
+    entryName,
+    exercisesFor,
+    log,
+    removeClimb,
+    removeEntry,
+    sessionsOn,
+    setCrag,
+    updateEntry,
+    type EntryOwner,
+  } from '../lib/store.svelte'
   import { HAND_LABEL, valueLines } from '../lib/exercises'
+  import { climbsByCrag } from '../lib/routes'
+  import ClimbList from './ClimbList.svelte'
   import ExerciseList from './ExerciseList.svelte'
   import Icon from './Icon.svelte'
 
@@ -25,9 +40,6 @@
     solid: boolean
     /** Status worth showing beside the activity, e.g. "Missed"; empty otherwise (the section and marker already say planned or logged). */
     status: string
-    /** Notes text, for logged sessions; omit for plans. */
-    notes?: string
-    onnotes?: (value: string) => void
     /** Main next step: "Confirm plan", "Log session", "Confirm log". */
     primary?: Action
     /** Move a day back / ahead, shown either side of the primary button. Label: the target weekday. */
@@ -43,7 +55,7 @@
     embedded?: boolean
   }
 
-  let { owner, type, draft, solid, status, notes, onnotes, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
+  let { owner, type, draft, solid, status, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
 
   const label = $derived(ACTIVITY_LABEL[type])
   const what = $derived(owner.kind === 'plan' ? 'planned' : 'logged')
@@ -51,6 +63,11 @@
   const options = $derived(exercisesFor(type))
   /** Finger strength assessments show only the load (1 × 1). */
   const loadOnly = $derived(kgOnly(type))
+  /** Outdoor climbing logs: the crag and routes climbed (plans have none). */
+  const session = $derived(owner.kind === 'session' && hasRoutes(type) ? sessionsOn(owner.iso).find((x) => x.id === owner.id) : undefined)
+  const climbs = $derived(session?.climbs ?? [])
+  /** Confirmed card: routes under their crag (a day may span several); a crag with no routes yet shows alone. */
+  const crags = $derived(climbs.length ? climbsByCrag(climbs) : session?.crag ? [{ crag: session.crag, climbs: [] }] : [])
 </script>
 
 <article
@@ -108,17 +125,34 @@
         onremove={(id) => removeEntry(owner, id)}
       />
     {/if}
-    {#if onnotes}
-      <textarea
-        id={`notes-${owner.id}`}
-        rows="2"
-        placeholder="Notes: routes, grades, how it felt"
-        aria-label={`${label} notes`}
-        value={notes ?? ''}
-        oninput={(e) => onnotes(e.currentTarget.value)}
-      ></textarea>
+    {#if session}
+      <ClimbList
+        id={owner.id}
+        routes={log.routes}
+        crag={session.crag}
+        {climbs}
+        oncrag={(crag) => setCrag(owner.iso, owner.id, crag)}
+        onadd={(routeId) => addClimb(owner.iso, owner.id, routeId)}
+        onremove={(climbId) => removeClimb(owner.iso, owner.id, climbId)}
+      />
     {/if}
   {:else}
+    {#each crags as g (g.crag)}
+      <p class="crag">{g.crag}</p>
+      {#if g.climbs.length}
+        <ul class="summary" aria-label={`Routes climbed at ${g.crag}`}>
+          {#each g.climbs as c (c.id)}
+            <li>
+              <span class="climb">
+                <span>{c.name}</span>
+                <span class="where">{c.sector}</span>
+              </span>
+              <span class="numbers">{c.grade}</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    {/each}
     {#if entries.length}
       <ul class="summary">
         {#each entries as e (e.id)}
@@ -138,9 +172,6 @@
           </li>
         {/each}
       </ul>
-    {/if}
-    {#if notes}
-      <p class="notes">{notes}</p>
     {/if}
   {/if}
 
@@ -254,11 +285,21 @@
     margin-inline-end: var(--space-1);
   }
 
-  .notes {
-    font: var(--font-body-sm);
+  .crag {
+    font: var(--font-label);
     margin: 0;
+  }
+
+  .climb {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .where {
+    font: var(--font-caption);
     color: var(--color-text-muted);
-    white-space: pre-line;
   }
 
   .actions {
@@ -278,31 +319,5 @@
   /* No primary (a future plan): the move buttons share the row. */
   .moves-only .move {
     flex: 1;
-  }
-
-  textarea {
-    font: var(--font-body-sm);
-    width: 100%;
-    padding: var(--space-1-5) var(--space-2);
-    border: var(--space-px) solid var(--color-border-strong);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    color: var(--color-text);
-    resize: vertical;
-  }
-
-  textarea::placeholder {
-    color: var(--color-text-muted);
-  }
-
-  textarea:hover {
-    border-color: var(--color-text-muted);
-  }
-
-  /* Same quiet focus as the exercise fields: a 2px border in place. */
-  textarea:focus-visible {
-    border-color: var(--color-focus-ring);
-    outline: var(--space-px) solid var(--color-focus-ring);
-    outline-offset: 0;
   }
 </style>

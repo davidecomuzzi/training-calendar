@@ -19,7 +19,7 @@
     removePlan,
     removeSession,
     sessionsOn,
-    updateSession,
+    sessionToJoin,
     type ActivityType,
     type Plan,
     type Session,
@@ -110,11 +110,11 @@
   const showPlanned = $derived(plannable || planningPlans.length > 0)
   const showLogged = $derived(loggable || loggingCount > 0)
 
-  /** Focus the first useful field of a new card: an exercise number, the exercise picker, notes, or Done. */
+  /** Focus the first useful field of a new card: an exercise number, the exercise picker, the route search, or Done. */
   async function focusCard(id: string) {
     await tick()
     const card = panel?.querySelector<HTMLElement>(`[data-card="${id}"]`)
-    const target = ['.result input', '.entry input', '.adds .add', 'textarea', '.btn-primary']
+    const target = ['.result input', '.entry input', '.adds .add', '.climbs input[role="combobox"]', '.btn-primary']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
     target?.focus()
@@ -130,9 +130,18 @@
     row?.focus()
   }
 
-  /** "Log a session" starts a draft log, confirmed with "Confirm log". */
+  /**
+   * "Log a session" starts a draft log, confirmed with "Confirm log". Outdoor climbing
+   * keeps one session per day: logging it again reopens that session in its place.
+   */
   function log(type: ActivityType) {
     if (!loggable) return
+    const joined = sessionToJoin(iso, type)
+    if (joined) {
+      if (!joined.draft) editSession(iso, joined.id)
+      focusCard(joined.id)
+      return
+    }
     const id = addSession(iso, type, { draft: true })
     // Every exercise of the activity ready to fill in; remove the ones not done.
     addMissingEntries({ kind: 'session', iso, id })
@@ -153,16 +162,16 @@
   }
 
   /** Confirming in the add box closes it (its tab shows again); the card shows in its section. */
-  function settle(id: string) {
+  function settle(id: string, focusId = id) {
     if (composing?.id === id) composing = null
-    refocus(id)
+    if (focusId) refocus(focusId)
   }
 
   /** After a confirm or edit, keep focus on the same card. */
   async function refocus(id: string) {
     await tick()
     const card = panel?.querySelector<HTMLElement>(`[data-card="${id}"]`)
-    const target = ['.btn-primary', '.entry input', 'textarea', '.text-btn']
+    const target = ['.btn-primary', '.entry input', '.text-btn']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
     target?.focus()
@@ -272,14 +281,13 @@
     draft={!!x.draft}
     solid={true}
     status=""
-    notes={x.notes}
-    onnotes={(value) => updateSession(iso, x.id, { notes: value })}
     primary={x.draft
       ? {
           label: 'Confirm log',
           run: () => {
             const changes = confirmSession(iso, x.id)
-            settle(x.id)
+            // Outdoor climbing may have joined the day's other outdoor session.
+            settle(x.id, sessionsOn(iso).some((y) => y.id === x.id) ? x.id : sessionToJoin(iso, x.type)?.id)
             if (changes.length) {
               const list = changes.map((c) => `${c.name || 'Exercise'} ${c.to} kg`).join(', ')
               onundoable?.(`Library weights set to 80%: ${list}`, () => restoreWeights(changes))
