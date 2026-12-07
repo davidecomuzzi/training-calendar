@@ -288,7 +288,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-4);
-    padding: var(--space-6) var(--space-6) var(--space-4);
+    padding: var(--inset-panel) var(--inset-panel) var(--inset-card);
   }
 
   h2 {
@@ -299,21 +299,21 @@
 
   .sub {
     font: var(--font-body-sm);
-    margin: var(--space-1) 0 0;
+    margin: var(--gap-related) 0 0;
     color: var(--color-text-muted);
   }
 
   .body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
-    padding: 0 var(--space-6) var(--space-4);
+    gap: var(--gap-group);
+    padding: 0 var(--inset-panel) var(--inset-card);
     overflow-y: auto;
   }
 
   /* The tabs (shared segmented style, global.css) under the title, fixed while the list scrolls. */
   .tabs-bar {
-    padding: 0 var(--space-6) var(--space-4);
+    padding: 0 var(--inset-panel) var(--inset-card);
   }
 
   /* Phone sheet: under the header's hairline, with the sheet's side padding. */
@@ -326,7 +326,7 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-item);
   }
 
   .group-head {
@@ -353,7 +353,7 @@
   ul {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1-5);
+    gap: var(--gap-item);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -416,7 +416,7 @@
       grid-template-columns:
         var(--size-num-input-narrow) auto var(--size-num-input-narrow) var(--size-num-input-wide)
         1fr var(--size-control);
-      padding: var(--space-3);
+      padding: var(--inset-card) var(--gap-item);
       border: var(--space-px) solid var(--color-border);
       border-radius: var(--radius-lg);
       background: var(--color-surface-raised);
@@ -494,7 +494,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-4);
-    padding: var(--space-4) var(--space-6) var(--space-6);
+    padding: var(--inset-card) var(--inset-panel) var(--inset-panel);
     border-top: var(--space-px) solid var(--color-border);
   }
 </style>

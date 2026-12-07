@@ -31,6 +31,8 @@ const shared = [
   ...Object.entries(p.space).map(([k, v]) => [`space-${k}`, v]),
   ...Object.entries(p.radius).map(([k, v]) => [`radius-${k}`, v]),
   ...Object.entries(s.size).map(([k, v]) => [`size-${k}`, v]),
+  // Layout rhythm: --gap-related, --gap-item, --gap-group, --gap-section, --inset-card, --inset-panel.
+  ...Object.entries(s.space).filter(([k]) => !k.startsWith('$')).map(([k, v]) => [k, v]),
   ...Object.entries(p.duration).map(([k, v]) => [`dur-${k}`, v]),
   ...Object.entries(p.easing).map(([k, v]) => [`ease-${k}`, v]),
 ]

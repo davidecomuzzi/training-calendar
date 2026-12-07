@@ -163,7 +163,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-4);
-    padding: var(--space-6) var(--space-6) var(--space-4);
+    padding: var(--inset-panel) var(--inset-panel) var(--inset-card);
   }
 
   h2 {
@@ -174,26 +174,26 @@
 
   .sub {
     font: var(--font-body-sm);
-    margin: var(--space-1) 0 0;
+    margin: var(--gap-related) 0 0;
     color: var(--color-text-muted);
   }
 
   .body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
-    padding: 0 var(--space-6) var(--space-4);
+    gap: var(--gap-group);
+    padding: 0 var(--inset-panel) var(--inset-card);
     overflow-y: auto;
   }
 
   .category {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--gap-group);
   }
 
   .category + .category {
-    padding-top: var(--space-5);
+    padding-top: var(--gap-group);
     border-top: var(--space-px) solid var(--color-border);
   }
 
@@ -208,7 +208,7 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-item);
   }
 
   h4 {
@@ -235,11 +235,11 @@
   }
 
   ol {
-    gap: var(--space-2);
+    gap: var(--gap-item);
   }
 
   ul {
-    gap: var(--space-1);
+    gap: var(--gap-related);
   }
 
   /* Date on the left, values on the right; one row per logged assessment. */
@@ -248,7 +248,7 @@
     grid-template-columns: auto 1fr;
     align-items: start;
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
+    padding: var(--gap-item) var(--inset-card);
     border-radius: var(--radius-md);
     background: var(--color-surface-raised);
   }
@@ -264,7 +264,7 @@
     font: var(--font-body-sm);
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-related);
     min-width: 0;
   }
 
@@ -303,7 +303,7 @@
   .foot {
     display: flex;
     justify-content: flex-end;
-    padding: var(--space-4) var(--space-6) var(--space-6);
+    padding: var(--inset-card) var(--inset-panel) var(--inset-panel);
     border-top: var(--space-px) solid var(--color-border);
   }
 </style>

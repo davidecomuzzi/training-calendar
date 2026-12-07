@@ -66,7 +66,7 @@
     width: 100%;
     max-width: none;
     margin: auto 0 0;
-    padding: var(--space-2) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+    padding: var(--space-2) var(--inset-card) calc(var(--inset-card) + env(safe-area-inset-bottom));
     border: 0;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     background: var(--color-surface);
@@ -111,7 +111,7 @@
   ul {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-item);
     margin: 0;
     padding: 0;
     list-style: none;

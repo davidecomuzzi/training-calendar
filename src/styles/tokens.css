@@ -79,6 +79,12 @@
   --size-cell-mini: 1rem;
   --size-plan-bar-mini: 2px;
   --size-selection-bar: 6.75rem;
+  --gap-related: 0.25rem;
+  --gap-item: 0.75rem;
+  --gap-group: 1.25rem;
+  --gap-section: 2rem;
+  --inset-card: 1rem;
+  --inset-panel: 1.5rem;
   --dur-fast: 100ms;
   --dur-base: 180ms;
   --dur-slow: 260ms;

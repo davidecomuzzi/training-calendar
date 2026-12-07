@@ -151,6 +151,8 @@
     {/if}
   {:else}
     {#each crags as g (g.crag)}
+      <!-- A crag and its routes: one group, the routes an item gap under the crag's name. -->
+      <div class="crag-group">
       <p class="crag">{g.crag}</p>
       {#if g.climbs.length}
         <ul class="summary" aria-label={`Routes climbed at ${g.crag}`}>
@@ -165,6 +167,7 @@
           {/each}
         </ul>
       {/if}
+      </div>
     {/each}
     {#if entries.length}
       <ul class="summary">
@@ -214,11 +217,13 @@
 </article>
 
 <style>
+  /* Spacing by relationship (semantic space tokens): header and body are groups, list rows are
+     items, a row's name and its detail line are related. */
   .card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-3) var(--space-4) var(--space-4);
+    gap: var(--gap-group);
+    padding: var(--inset-card);
     border: var(--space-px) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);
@@ -251,10 +256,24 @@
     background: none;
   }
 
+  /* The Edit and bin buttons are taller than the title: pull them into the padding so the
+     header is only as tall as its text and the inset looks even on every side. */
   .card-head {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    margin-block: calc(-1 * var(--space-2));
+    margin-inline-end: calc(-1 * var(--space-2));
+  }
+
+  .card.embedded .card-head {
+    margin: 0;
+  }
+
+  .crag-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-item);
   }
 
   .title {
@@ -284,7 +303,7 @@
     font: var(--font-body-sm);
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-item);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -305,6 +324,7 @@
   .numbers {
     display: flex;
     flex-direction: column;
+    gap: var(--gap-related);
     align-items: flex-end;
   }
 
@@ -323,6 +343,7 @@
   .climb {
     display: flex;
     flex-direction: column;
+    gap: var(--gap-related);
     min-width: 0;
     overflow-wrap: anywhere;
   }

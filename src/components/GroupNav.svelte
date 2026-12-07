@@ -93,7 +93,7 @@
   .tab-panel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--gap-group);
   }
 
   /* Back on its own line above the draft; its arrow lines up with the card's title. */

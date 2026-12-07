@@ -61,6 +61,7 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 
 ## Design rules
 - Design tokens only. No raw hex colours, spacing, font sizes or shadows in components. Missing value: propose a new token.
+- Spacing by relationship: layout gaps and padding use `--gap-related` (4px, parts of one item), `--gap-item` (12px, items in a list), `--gap-group` (20px, blocks in a container), `--gap-section` (32px, panel sections), `--inset-card` (16px), `--inset-panel` (24px) (`semantic.space` in `tokens.json`); base `--space-*` only inside controls. Table in `docs/design-system.md`.
 - Text by role only: `font: var(--font-<role>)` (display, title, heading, subheading, body, body-sm, label, caption, overline), first in the rule; no hand-combined font sizes and weights. Table in `docs/design-system.md`.
 - Components use semantic tokens, never primitives.
 - Plans and sessions have a `draft` flag: drafts are editable, dashed in the panel, and ignored by the year view and the "last session" prefill. `confirmPlan` / `confirmSession` clear it; `editPlan` / `editSession` set it again. `completePlan` starts a draft log from a plan. New drafts from the add box (and Log session) open inside that box in the panel (`composing` in `DayPanel.svelte`) until confirmed or dropped with Back. `shiftPlan` moves a confirmed plan a day earlier or later (`movePlan` undoes it); the panel offers each direction only when the target day passes `canPlan`.

@@ -416,10 +416,10 @@
   .app {
     display: grid;
     grid-template-rows: auto 1fr;
-    gap: var(--space-5);
+    gap: var(--gap-group);
     min-width: 0;
     min-height: 0;
-    padding: var(--space-6) var(--space-6);
+    padding: var(--inset-panel);
   }
 
   .top {
@@ -432,7 +432,7 @@
 
   .eyebrow {
     font: var(--font-overline);
-    margin: 0 0 var(--space-1);
+    margin: 0 0 var(--gap-related);
     letter-spacing: var(--tracking-wide);
     text-transform: uppercase;
     color: var(--color-text-muted);
@@ -593,11 +593,11 @@
   }
 
   .phone-month {
-    padding: var(--space-2) var(--space-4) var(--space-4);
+    padding: var(--space-2) var(--inset-card) var(--inset-card);
   }
 
   .phone-year {
-    padding: var(--space-2) var(--space-4) var(--space-8);
+    padding: var(--space-2) var(--inset-card) var(--gap-section);
   }
 
   /* Room at the bottom for the docked selection bar. */

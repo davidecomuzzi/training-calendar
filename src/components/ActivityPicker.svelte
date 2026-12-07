@@ -37,7 +37,7 @@
   .add-cat {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1-5);
+    gap: var(--gap-related);
   }
 
   .add-cat-label {
@@ -51,7 +51,7 @@
   .add-buttons {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--gap-item);
   }
 
   /* A row that leads on: marker, option, then a chevron at the right edge. */

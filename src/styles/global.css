@@ -249,13 +249,13 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-6) var(--space-6) var(--space-4);
+  padding: var(--inset-panel) var(--inset-panel) var(--inset-card);
   border-bottom: var(--space-px) solid var(--color-border);
 }
 
 .panel .eyebrow {
   font: var(--font-body-sm);
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--gap-related);
   color: var(--color-text-muted);
 }
 
@@ -265,22 +265,24 @@ body {
   letter-spacing: var(--tracking-tight);
 }
 
+/* Layout rhythm (semantic space tokens): sections apart by gap-section, a section's title,
+   cards and add box an item apart. */
 .panel .body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-5) var(--space-6) var(--space-8);
+  gap: var(--gap-section);
+  padding: var(--gap-group) var(--inset-panel) var(--gap-section);
   overflow-y: auto;
 }
 
 .panel .section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--gap-item);
 }
 
 .panel .section + .section {
-  padding-block-start: var(--space-6);
+  padding-block-start: var(--gap-section);
   border-top: var(--space-px) solid var(--color-border);
 }
 
@@ -296,11 +298,11 @@ body {
 .panel .card-list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--gap-item);
 }
 
 .panel .card-list + .card-list {
-  margin-top: var(--space-4);
+  margin-top: var(--gap-group);
 }
 
 /* "Log another session" / "Plan another session": the add box folded under a section's cards. */
@@ -308,7 +310,6 @@ body {
   justify-content: flex-start;
   width: 100%;
   height: var(--size-control-lg);
-  margin-top: var(--space-2);
   background: var(--color-surface);
   color: var(--color-text);
 }
@@ -374,7 +375,7 @@ body {
     top: var(--sticky-top, 0);
     z-index: 3;
     align-items: center;
-    padding: var(--space-3) var(--space-4);
+    padding: var(--gap-item) var(--inset-card);
     background: var(--color-surface);
   }
 
@@ -386,7 +387,7 @@ body {
   }
 
   .panel .body {
-    padding: var(--space-4) var(--space-4) var(--space-8);
+    padding: var(--inset-card) var(--inset-card) var(--gap-section);
     overflow: visible;
   }
 }
@@ -395,8 +396,7 @@ body {
 .panel .add-block {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  margin-bottom: var(--space-2);
+  gap: var(--gap-item);
 }
 
 
@@ -554,16 +554,16 @@ body {
 
   dialog.page-sheet[open] .head {
     align-items: center;
-    padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+    padding: var(--gap-item) var(--space-2) var(--gap-item) var(--inset-card);
     border-bottom: var(--space-px) solid var(--color-border);
   }
 
   dialog.page-sheet[open] .body {
-    padding: var(--space-4);
+    padding: var(--inset-card);
     overscroll-behavior: contain;
   }
 
   dialog.page-sheet[open] .foot {
-    padding: var(--space-3) var(--space-4);
+    padding: var(--gap-item) var(--inset-card);
   }
 }

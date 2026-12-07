@@ -152,7 +152,7 @@
       </div>
     {/if}
   {:else}
-    <p class="hint">Import your route list in Library to pick a crag and routes.</p>
+    <p class="hint">Import your route list in Settings to pick a crag and routes.</p>
   {/if}
 
   {#if climbs.length}
@@ -208,13 +208,13 @@
   .climbs {
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
+    gap: var(--gap-item);
   }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1);
+    gap: var(--gap-related);
   }
 
   .label {
@@ -275,7 +275,7 @@
   ul {
     display: flex;
     flex-direction: column;
-    gap: var(--space-1-5);
+    gap: var(--gap-item);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -286,7 +286,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+    padding: var(--gap-item);
     border: var(--space-px) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);

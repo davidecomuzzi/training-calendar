@@ -259,7 +259,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: var(--space-4);
-    padding: var(--space-6) var(--space-6) var(--space-4);
+    padding: var(--inset-panel) var(--inset-panel) var(--inset-card);
   }
 
   h2 {
@@ -277,8 +277,8 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    padding: 0 var(--space-6) var(--space-4);
+    gap: var(--gap-group);
+    padding: 0 var(--inset-panel) var(--inset-card);
     overflow-y: auto;
   }
 
@@ -461,7 +461,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3) var(--space-4);
-    padding: var(--space-4) var(--space-6) var(--space-6);
+    padding: var(--inset-card) var(--inset-panel) var(--inset-panel);
     border-top: var(--space-px) solid var(--color-border);
   }
 

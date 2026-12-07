@@ -583,11 +583,12 @@
 
   /* Finger exercises: each in its own box (border, raised surface), stacked with a small gap. */
   .stack {
-    gap: var(--space-2);
+    gap: var(--gap-item);
   }
 
   .stack > .entry {
-    padding: var(--space-4) var(--space-3);
+    /* Inset on the narrow panel: card inset top and bottom, item gap at the sides for field width. */
+    padding: var(--inset-card) var(--gap-item);
     border: var(--space-px) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);
