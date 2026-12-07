@@ -342,12 +342,20 @@ function serialize(data: Data): string {
   return JSON.stringify({ version: VERSION, days: data.days, plans: data.plans, library: data.library, routes: data.routes })
 }
 
-function save() {
+/** Called after each save made by an action (sync uses it to know there is something to upload). */
+let changed: (() => void) | null = null
+
+export function onChange(fn: (() => void) | null) {
+  changed = fn
+}
+
+function save(notify = true) {
   try {
     localStorage.setItem(STORAGE_KEY, serialize(log))
   } catch (err) {
     console.error('Could not save training log', err)
   }
+  if (notify) changed?.()
 }
 
 // Backup: a JSON file in the same shape as the stored data
@@ -397,15 +405,18 @@ export function readBackup(text: string): { data: Backup } | { error: string } {
   return { data: fromSaved(parsed as Saved) }
 }
 
-/** Replaces all data with `data` (a backup); returns the data it replaced, for Undo. */
-export function replaceData(data: Backup): Backup {
+/**
+ * Replaces all data with `data` (a backup); returns the data it replaced, for Undo.
+ * `fromSync`: the data came from the sync file, so it is not a change to upload.
+ */
+export function replaceData(data: Backup, fromSync = false): Backup {
   // A plain copy (the data is all JSON), so later changes to `log` don't reach it.
   const previous = JSON.parse(serialize(log)) as Backup
   log.days = data.days
   log.plans = data.plans
   log.library = data.library
   log.routes = data.routes
-  save()
+  save(!fromSync)
   return previous
 }
 

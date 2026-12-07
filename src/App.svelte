@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import AssessmentsDialog from './components/AssessmentsDialog.svelte'
   import BackupDialog from './components/BackupDialog.svelte'
@@ -12,6 +12,7 @@
   import YearGrid from './components/YearGrid.svelte'
   import { addDays, dayOf, todayISO } from './lib/dates'
   import { countPlans, removePlansOn, replaceData, restorePlans, type Backup } from './lib/store.svelte'
+  import { startSync, sync } from './lib/sync.svelte'
 
   const today = todayISO()
   const thisYear = dayOf(today).year
@@ -116,10 +117,38 @@
     grid?.focusDay(iso)
   }
 
-  function restored(previous: Backup) {
+  function restored(previous: Backup, text: string) {
     stopSelecting()
-    showUndo(() => replaceData(previous), 'Restored backup')
+    showUndo(() => replaceData(previous), text)
   }
+
+  // Dropbox sync: on start, show the Backup dialog when sign-in failed or a copy must be chosen.
+  onMount(() => {
+    void startSync().then(() => {
+      if (sync.conflict || sync.error) backup = true
+    })
+  })
+
+  /** Short sync state on the Backup button, while connected. */
+  const syncLabel = $derived.by(() => {
+    if (!sync.connected) return ''
+    switch (sync.status) {
+      case 'syncing':
+        return 'Syncing'
+      case 'synced':
+        return 'Synced'
+      case 'pending':
+        return 'Not synced yet'
+      case 'offline':
+        return 'Offline'
+      case 'conflict':
+        return 'Choose a copy'
+      case 'error':
+        return 'Sync problem'
+      default:
+        return ''
+    }
+  })
 
   async function cycleApplied(first: string) {
     planning = false
@@ -145,7 +174,14 @@
         </button>
         <button type="button" class="btn" onclick={() => (library = true)}>Exercise library</button>
         <button type="button" class="btn assessments" onclick={() => (assessments = true)}>Assessments</button>
-        <button type="button" class="btn" onclick={() => (backup = true)}>Backup</button>
+        <button type="button" class="btn" onclick={() => (backup = true)}>
+          Backup
+          {#if syncLabel}
+            <span class="sync-state" class:alert={sync.status === 'conflict' || sync.status === 'error'}>
+              · {syncLabel}
+            </span>
+          {/if}
+        </button>
         <button type="button" class="btn btn-primary plan-cycle" onclick={() => (planning = true)}>
           Plan training cycle
         </button>
@@ -255,6 +291,14 @@
 
   .main {
     min-height: 0;
+  }
+
+  .sync-state {
+    color: var(--color-text-muted);
+  }
+
+  .sync-state.alert {
+    color: var(--color-danger);
   }
 
   .toast {

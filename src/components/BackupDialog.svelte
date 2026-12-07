@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Backup: export everything to a JSON file, or restore from one (replaces all data,
-  // after a confirmation; App offers Undo). The data otherwise lives only in this browser.
+  // Backup: sync with Dropbox (when the app has a Dropbox key), export everything to a JSON file,
+  // or restore from one (replaces all data, after a confirmation; App offers Undo).
   import { todayISO } from '../lib/dates'
   import {
     backupName,
@@ -11,13 +11,14 @@
     type Backup,
     type DataSummary,
   } from '../lib/store.svelte'
+  import { connect, disconnect, keepDropbox, keepThisDevice, sync, syncNow } from '../lib/sync.svelte'
   import Icon from './Icon.svelte'
 
   interface Props {
     open: boolean
     onclose: () => void
-    /** After a restore: `previous` is the data it replaced, for Undo. */
-    onrestored: (previous: Backup) => void
+    /** After a restore or taking the Dropbox copy: `previous` is the data it replaced, for Undo. */
+    onrestored: (previous: Backup, text: string) => void
   }
 
   let { open, onclose, onrestored }: Props = $props()
@@ -76,8 +77,43 @@
     const previous = replaceData(pending.data)
     pending = null
     dialog?.close()
-    onrestored(previous)
+    onrestored(previous, 'Restored backup')
   }
+
+  let connecting = $state(false)
+
+  async function startConnect() {
+    connecting = true
+    await connect()
+  }
+
+  function takeDropbox() {
+    const previous = keepDropbox()
+    if (previous) onrestored(previous, 'Loaded the Dropbox copy')
+  }
+
+  function timeText(ms: number): string {
+    const d = new Date(ms)
+    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString()} ${time}`
+  }
+
+  const syncText = $derived.by(() => {
+    switch (sync.status) {
+      case 'syncing':
+        return 'Syncing…'
+      case 'pending':
+        return 'Changes waiting to upload.'
+      case 'offline':
+        return 'Offline. Changes upload when you’re back online.'
+      case 'conflict':
+        return 'Choose which copy to keep.'
+      case 'synced':
+        return sync.lastSynced ? `Up to date (synced at ${timeText(sync.lastSynced)}).` : 'Up to date.'
+      default:
+        return sync.lastSynced ? `Last synced at ${timeText(sync.lastSynced)}.` : ''
+    }
+  })
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
@@ -87,8 +123,15 @@
       <div>
         <h2 id="backup-title">Backup</h2>
         <p class="sub">
-          Your log is saved only in this browser. Export a file to keep a copy, or to move your log to another
-          browser.
+          {#if sync.connected}
+            Your log is saved in this browser and synced with your Dropbox.
+          {:else if sync.available}
+            Your log is saved only in this browser. Connect Dropbox to use it on several devices, or export a file
+            to keep a copy.
+          {:else}
+            Your log is saved only in this browser. Export a file to keep a copy, or to move your log to another
+            browser.
+          {/if}
         </p>
       </div>
       <button type="button" class="icon-btn" aria-label="Close" onclick={() => dialog?.close()}>
@@ -97,6 +140,55 @@
     </header>
 
     <div class="body">
+      {#if sync.available}
+        <section aria-labelledby="backup-sync">
+          <h3 id="backup-sync">Dropbox sync</h3>
+          {#if sync.connected}
+            <p>
+              Connected{sync.account ? ` as ${sync.account}` : ''}. Saved to Apps › Training calendar in your Dropbox;
+              changes upload a few seconds after you make them.
+            </p>
+            <p class="status" role="status">{syncText}</p>
+            {#if sync.conflict}
+              <div class="confirm">
+                {#if sync.conflict.first}
+                  <p>Dropbox already has a training log. Keep one of the two; the other is replaced.</p>
+                {:else}
+                  <p>This browser and another device both changed the log since the last sync. Keep one of the two.</p>
+                {/if}
+                <p><strong>This browser:</strong> {countText(summarize())}.</p>
+                <p><strong>Dropbox:</strong> {countText(summarize(sync.conflict.data))}.</p>
+                <div class="row">
+                  <button type="button" class="btn" onclick={keepThisDevice}>Keep this browser’s</button>
+                  <button type="button" class="btn" onclick={takeDropbox}>Keep Dropbox’s</button>
+                </div>
+              </div>
+            {/if}
+            <div class="row">
+              <button type="button" class="btn" disabled={sync.status === 'syncing'} onclick={() => syncNow()}>
+                Sync now
+              </button>
+              <button type="button" class="btn" onclick={() => disconnect()}>Disconnect</button>
+            </div>
+          {:else}
+            <p>
+              Keep this log in your own Dropbox (in Apps › Training calendar) and open it on any device where you
+              connect the same account. Nothing is sent to Dropbox until you connect.
+            </p>
+            <div class="row">
+              <button type="button" class="btn btn-primary" disabled={connecting} onclick={startConnect}>
+                Connect Dropbox
+              </button>
+            </div>
+          {/if}
+          <div role="alert">
+            {#if sync.error}
+              <p class="error">{sync.error}</p>
+            {/if}
+          </div>
+        </section>
+      {/if}
+
       <section aria-labelledby="backup-export">
         <h3 id="backup-export">Export</h3>
         <p>Everything in this browser: {countText(summarize())}.</p>

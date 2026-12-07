@@ -15,5 +15,5 @@ GitHub Pages from the public repository `davidecomuzzi/training-calendar`, built
 
 ## Consequences
 - The site is public at `https://davidecomuzzi.github.io/training-calendar/`. Anyone with the link sees an empty calendar; logs never leave the visitor's own browser.
-- Each device and browser keeps its own log. There is no sync between phone and laptop (the owner accepted this for now; see open questions).
+- Each device and browser keeps its own log, unless the owner connects Dropbox sync (decision 004).
 - A failing check or test stops the deploy, so the live site only changes when `main` is green.
