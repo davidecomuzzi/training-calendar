@@ -177,3 +177,28 @@ export function parseRpe(value: string): number | null | undefined {
   const n = Number(value.replace(',', '.'))
   return isRpe(n) ? n : undefined
 }
+
+/**
+ * One exercise with its set groups: an entry is one group (sets × reps at one load),
+ * and an exercise can have several, e.g. 4 × 4 at 50 kg then 5 × 5 at 60 kg.
+ */
+export interface EntryGroup {
+  exerciseId: string
+  entries: ExerciseEntry[]
+}
+
+/** Entries by exercise, in the order each exercise first appears; groups keep their order. */
+export function groupEntries(list: readonly ExerciseEntry[]): EntryGroup[] {
+  const out: EntryGroup[] = []
+  for (const e of list) {
+    const group = out.find((g) => g.exerciseId === e.exerciseId)
+    if (group) group.entries.push(e)
+    else out.push({ exerciseId: e.exerciseId, entries: [e] })
+  }
+  return out
+}
+
+/** One-line text of several set groups, e.g. "4 × 4 · 50 kg, then 5 × 5 · 60 kg". */
+export function groupsText(list: readonly ExerciseEntry[], loadOnly = false): string {
+  return list.map((e) => valuesText(e, loadOnly)).join(', then ')
+}

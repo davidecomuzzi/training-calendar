@@ -521,7 +521,10 @@ function consolidate(iso: string, type: ActivityType) {
   if (!target || !rest.length) return
   for (const s of rest) {
     for (const c of s.climbs ?? []) {
-      if (!target.climbs?.some((t) => t.routeId === c.routeId)) (target.climbs ??= []).push(c)
+      if (target.climbs?.some((t) => t.routeId === c.routeId)) continue
+      // Assign a new list rather than push onto `??= []`: that would push onto the plain array, not the stored state.
+      if (target.climbs) target.climbs.push(c)
+      else target.climbs = [c]
     }
     target.notes = [target.notes, s.notes].filter((n) => n.trim()).join('\n\n')
     target.planId ??= s.planId
@@ -649,22 +652,33 @@ export function lastSessionBefore(iso: string, type: ActivityType): { iso: strin
 }
 
 /**
- * Most recent logged values for one exercise before `iso`, in sessions of `type`
- * (training and its assessment share exercises but not their history).
+ * Most recent logged set groups of one exercise before `iso` (every entry of it in
+ * that session, in order), in sessions of `type` (training and its assessment share
+ * exercises but not their history).
  */
+export function lastEntriesBefore(
+  iso: string,
+  exerciseId: string,
+  type: ActivityType,
+): { iso: string; entries: ExerciseEntry[] } | undefined {
+  for (const day of loggedDaysBefore(iso)) {
+    for (const s of [...log.days[day]].reverse()) {
+      if (s.draft || s.type !== type) continue
+      const entries = s.exercises?.filter((e) => e.exerciseId === exerciseId) ?? []
+      if (entries.length) return { iso: day, entries }
+    }
+  }
+  return undefined
+}
+
+/** First set group of `lastEntriesBefore`: the most recent logged values for one exercise. */
 export function lastEntryBefore(
   iso: string,
   exerciseId: string,
   type: ActivityType,
 ): { iso: string; entry: ExerciseEntry } | undefined {
-  for (const day of loggedDaysBefore(iso)) {
-    for (const s of [...log.days[day]].reverse()) {
-      if (s.draft || s.type !== type) continue
-      const entry = s.exercises?.find((e) => e.exerciseId === exerciseId)
-      if (entry) return { iso: day, entry }
-    }
-  }
-  return undefined
+  const last = lastEntriesBefore(iso, exerciseId, type)
+  return last && { iso: last.iso, entry: last.entries[0] }
 }
 
 /**
@@ -943,40 +957,65 @@ export function entriesOf(o: EntryOwner): ExerciseEntry[] {
 }
 
 /**
- * Library exercise as an entry for an activity of `type` (default: the exercise's
- * own), using the last values logged for it in that activity before `iso` if any,
- * else its defaults; weights follow `withStartWeight` (`planned`: a day's plan, not a log
- * or a cycle pattern). Finger strength assessments get 1 × 1 and an empty load to fill in.
+ * Library exercise as entries for an activity of `type` (default: the exercise's
+ * own): every set group logged for it the last time in that activity before `iso`
+ * if any, else one with its defaults; weights follow `withStartWeight` (`planned`: a
+ * day's plan, not a log or a cycle pattern). Finger strength assessments get one
+ * 1 × 1 entry with an empty load to fill in.
  */
+export function entriesForDay(exerciseId: string, iso: string, type?: ActivityType, planned = false): ExerciseEntry[] {
+  const x = log.library.find((e) => e.id === exerciseId)
+  if (!x) return []
+  const t = type ?? x.type
+  const prev = lastEntriesBefore(iso, exerciseId, t)
+  if (kgOnly(t)) {
+    // An empty load to fill in, per hand if the last assessment of this lift was.
+    const entry: ExerciseEntry = { ...entryFrom(x), sets: 1, reps: 1, weight: null }
+    if (prev?.entries[0].hands) entry.hands = { left: { reps: 1, weight: null }, right: { reps: 1, weight: null } }
+    return [entry]
+  }
+  const start = prev ? prev.entries.map((e) => ({ ...withoutRpe(e), id: crypto.randomUUID(), name: x.name })) : [entryFrom(x)]
+  return start.map((e) => withStartWeight(e, t, iso, planned))
+}
+
+/** First set group of `entriesForDay` (cycle patterns plan one per exercise). */
 export function entryForDay(
   exerciseId: string,
   iso: string,
   type?: ActivityType,
   planned = false,
 ): ExerciseEntry | undefined {
-  const x = log.library.find((e) => e.id === exerciseId)
-  if (!x) return undefined
-  const t = type ?? x.type
-  const prev = lastEntryBefore(iso, exerciseId, t)
-  if (kgOnly(t)) {
-    // An empty load to fill in, per hand if the last assessment of this lift was.
-    const entry: ExerciseEntry = { ...entryFrom(x), sets: 1, reps: 1, weight: null }
-    if (prev?.entry.hands) entry.hands = { left: { reps: 1, weight: null }, right: { reps: 1, weight: null } }
-    return entry
-  }
-  const start = prev ? { ...withoutRpe(prev.entry), id: crypto.randomUUID(), name: x.name } : entryFrom(x)
-  return withStartWeight(start, t, iso, planned)
+  return entriesForDay(exerciseId, iso, type, planned)[0]
 }
 
-/** Adds a library exercise, prefilled from the last time it was logged (or its defaults); plans step strength up. */
+/**
+ * Adds a library exercise, prefilled from the last time it was logged (every set
+ * group) or its defaults; plans step strength up. Returns the first entry's id.
+ */
 export function addEntry(o: EntryOwner, exerciseId: string): string | undefined {
   const owner = ownerOf(o)
-  const entry = owner && entryForDay(exerciseId, o.iso, owner.type, o.kind === 'plan')
-  if (!owner || !entry) return undefined
-  if (owner.exercises) owner.exercises.push(entry)
-  else owner.exercises = [entry]
+  const entries = owner ? entriesForDay(exerciseId, o.iso, owner.type, o.kind === 'plan') : []
+  if (!owner || !entries.length) return undefined
+  // Assign a new list rather than push onto `??= []`: that would push onto the plain array, not the stored state.
+  if (owner.exercises) owner.exercises.push(...entries)
+  else owner.exercises = entries
   save()
-  return entry.id
+  return entries[0].id
+}
+
+/**
+ * Adds another set group to the exercise of `entryId`, after its last one, starting
+ * from that group's values (sets, reps, kg, per hand; no RPE). Returns its id.
+ */
+export function addSetGroup(o: EntryOwner, entryId: string): string | undefined {
+  const list = ownerOf(o)?.exercises
+  const entry = list?.find((e) => e.id === entryId)
+  if (!list || !entry) return undefined
+  const at = list.findLastIndex((e) => e.exerciseId === entry.exerciseId)
+  const added = { ...withoutRpe(list[at]), id: crypto.randomUUID() }
+  list.splice(at + 1, 0, added)
+  save()
+  return added.id
 }
 
 /**

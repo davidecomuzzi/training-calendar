@@ -3,7 +3,7 @@
   // Conditioning: Strength), newest first. Results are logged in the day panel.
   import { GROUPS, kgOnly } from '../lib/activities'
   import { fromISO } from '../lib/dates'
-  import { HAND_LABEL, valueLines } from '../lib/exercises'
+  import { groupEntries, HAND_LABEL, valueLines } from '../lib/exercises'
   import { entryName, resultsFor } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 
@@ -76,18 +76,20 @@
                       <div class="detail">
                         {#if session.exercises?.length}
                           <ul>
-                            {#each session.exercises as e (e.id)}
+                            {#each groupEntries(session.exercises) as g (g.exerciseId)}
                               <li>
-                                <span>{entryName(e)}</span>
+                                <span>{entryName(g.entries[0])}</span>
                                 <span class="numbers">
-                                  {#each valueLines(e, kgOnly(a.type)) as line (line.hand ?? 'both')}
-                                    <span>
-                                      {#if line.hand}
-                                        <span class="hand" aria-hidden="true">{HAND_LABEL[line.hand][0]}</span>
-                                        <span class="sr-only">{HAND_LABEL[line.hand]} hand:</span>
-                                      {/if}
-                                      {line.text}
-                                    </span>
+                                  {#each g.entries as e (e.id)}
+                                    {#each valueLines(e, kgOnly(a.type)) as line (line.hand ?? 'both')}
+                                      <span>
+                                        {#if line.hand}
+                                          <span class="hand" aria-hidden="true">{HAND_LABEL[line.hand][0]}</span>
+                                          <span class="sr-only">{HAND_LABEL[line.hand]} hand:</span>
+                                        {/if}
+                                        {line.text}
+                                      </span>
+                                    {/each}
                                   {/each}
                                 </span>
                               </li>

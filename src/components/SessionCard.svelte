@@ -5,6 +5,7 @@
   import {
     addClimb,
     addEntry,
+    addSetGroup,
     entriesOf,
     entryName,
     exercisesFor,
@@ -18,7 +19,7 @@
     updateEntry,
     type EntryOwner,
   } from '../lib/store.svelte'
-  import { HAND_LABEL, valueLines } from '../lib/exercises'
+  import { groupEntries, HAND_LABEL, valueLines } from '../lib/exercises'
   import { climbsByCrag, styleText } from '../lib/routes'
   import ClimbList from './ClimbList.svelte'
   import ExerciseList from './ExerciseList.svelte'
@@ -125,6 +126,7 @@
         onadd={(x) => addEntry(owner, x)}
         onupdate={(id, patch) => updateEntry(owner, id, patch)}
         onremove={(id) => removeEntry(owner, id)}
+        onaddgroup={(id) => addSetGroup(owner, id)}
       />
     {/if}
     {#if session}
@@ -159,18 +161,21 @@
     {/each}
     {#if entries.length}
       <ul class="summary">
-        {#each entries as e (e.id)}
+        <!-- One item per exercise; each set group adds its line (or Left and Right lines). -->
+        {#each groupEntries(entries) as g (g.exerciseId)}
           <li>
-            <span>{entryName(e)}</span>
+            <span>{entryName(g.entries[0])}</span>
             <span class="numbers">
-              {#each valueLines(e, loadOnly) as line (line.hand ?? 'both')}
-                <span>
-                  {#if line.hand}
-                    <span class="hand" aria-hidden="true">{HAND_LABEL[line.hand][0]}</span>
-                    <span class="sr-only">{HAND_LABEL[line.hand]} hand:</span>
-                  {/if}
-                  {line.text}
-                </span>
+              {#each g.entries as e (e.id)}
+                {#each valueLines(e, loadOnly) as line (line.hand ?? 'both')}
+                  <span>
+                    {#if line.hand}
+                      <span class="hand" aria-hidden="true">{HAND_LABEL[line.hand][0]}</span>
+                      <span class="sr-only">{HAND_LABEL[line.hand]} hand:</span>
+                    {/if}
+                    {line.text}
+                  </span>
+                {/each}
               {/each}
             </span>
           </li>

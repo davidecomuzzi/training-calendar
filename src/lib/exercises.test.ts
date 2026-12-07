@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   copyEntries,
+  groupEntries,
+  groupsText,
   joinHands,
   mapWeights,
   parseRpe,
@@ -101,5 +103,22 @@ describe('RPE input', () => {
     expect(parseRpe('7.3')).toBeUndefined()
     expect(parseRpe('0')).toBeUndefined()
     expect(parseRpe('11')).toBeUndefined()
+  })
+})
+
+describe('set groups', () => {
+  const a1 = entry({ id: 'a1', exerciseId: 'a', sets: 4, reps: 4, weight: 50 })
+  const b1 = entry({ id: 'b1', exerciseId: 'b' })
+  const a2 = entry({ id: 'a2', exerciseId: 'a', sets: 5, reps: 5, weight: 60 })
+
+  it('gathers each exercise\'s groups in the order it first appears', () => {
+    expect(groupEntries([a1, b1, a2]).map((g) => [g.exerciseId, g.entries.map((e) => e.id)])).toEqual([
+      ['a', ['a1', 'a2']],
+      ['b', ['b1']],
+    ])
+  })
+
+  it('reads as one line', () => {
+    expect(groupsText([a1, a2])).toBe('4 × 4 · 50 kg, then 5 × 5 · 60 kg')
   })
 })

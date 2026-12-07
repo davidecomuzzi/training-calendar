@@ -2,6 +2,8 @@
   import { tick } from 'svelte'
   import { kgOnly, perHand, type ActivityType } from '../lib/activities'
   import {
+    groupEntries,
+    groupsText,
     HAND_LABEL,
     HANDS,
     joinHands,
@@ -11,12 +13,13 @@
     setHand,
     splitHands,
     valuesText,
+    type EntryGroup,
     type EntryPatch,
     type Exercise,
     type ExerciseEntry,
     type Hand,
   } from '../lib/exercises'
-  import { entryName, exerciseType, lastEntryBefore } from '../lib/store.svelte'
+  import { entryName, exerciseType, lastEntriesBefore } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 
   interface Props {
@@ -30,6 +33,8 @@
     /** Omit for a pick-only list: values show as text and cannot be edited here. */
     onupdate?: (entryId: string, patch: EntryPatch) => void
     onremove: (entryId: string) => void
+    /** Adds another set group after the exercise's last one; returns its id. Omit for one group per exercise. */
+    onaddgroup?: (entryId: string) => string | undefined
     /** Show each exercise's last logged values before this day. */
     before?: string
     /** Activity the entries belong to; defaults to each exercise's own (training) type. */
@@ -38,15 +43,21 @@
     planned?: boolean
   }
 
-  let { entries, options, context, onadd, onupdate, onremove, before, type, planned = false }: Props = $props()
+  let { entries, options, context, onadd, onupdate, onremove, onaddgroup, before, type, planned = false }: Props = $props()
 
   const editable = $derived(!!onupdate)
 
-  /** Library exercises not in the list yet: each one can be added once. */
+  /** One item per exercise, with its set groups (each an entry: sets × reps at one load). */
+  const groups = $derived(groupEntries(entries))
+
+  /** Library exercises not in the list yet: each one can be added once (more set groups come from "Add sets"). */
   const available = $derived(options.filter((x) => !entries.some((e) => e.exerciseId === x.id)))
 
   /** Finger strength assessments: sets and reps are fixed at 1 × 1, only the load is entered. */
   const loadOnly = $derived(!!type && kgOnly(type))
+
+  /** Several set groups per exercise: editable lists with values to repeat (not 1 × 1 assessments). */
+  const grouped = $derived(editable && !!onaddgroup && !loadOnly)
 
   /**
    * Finger exercises: name on its own row with a "Per hand" toggle, values below it
@@ -62,27 +73,42 @@
     return HANDS.map((hand) => ({ hand, ...hands[hand] }))
   }
 
+  /** "Half crimp lift set group 2" when the exercise has several, else the name. */
+  function groupName(name: string, g: EntryGroup, i: number): string {
+    return g.entries.length > 1 ? `${name} set group ${i + 1}` : name
+  }
+
   /** "Half crimp lift left hand reps logged", or without the hand. */
   function fieldLabel(name: string, hand: Hand | undefined, field: string): string {
     return `${name}${hand ? ` ${hand} hand` : ''} ${field} ${context}`
   }
 
-  function lastOf(e: ExerciseEntry): ExerciseEntry | undefined {
-    const t = type ?? exerciseType(e)
-    if (!before || !t) return undefined
-    return lastEntryBefore(before, e.exerciseId, t)?.entry
+  /** Set groups of the exercise logged the last time before this day. */
+  function lastOf(g: EntryGroup): ExerciseEntry[] {
+    const t = type ?? exerciseType(g.entries[0])
+    if (!before || !t) return []
+    return lastEntriesBefore(before, g.exerciseId, t)?.entries ?? []
   }
 
-  function lastText(prev: ExerciseEntry | undefined): string | undefined {
-    if (!prev || (loadOnly && prev.weight === null)) return undefined
-    return `Last: ${valuesText(prev, loadOnly)}`
+  function lastText(prev: ExerciseEntry[]): string | undefined {
+    if (!prev.length || (loadOnly && prev[0].weight === null)) return undefined
+    return `Last: ${groupsText(prev, loadOnly)}`
   }
 
-  /** Planned weight above the last one used, e.g. "+1 kg"; nothing when equal or lower. */
-  function gainText(e: ExerciseEntry, prev: ExerciseEntry | undefined): string | undefined {
-    if (!planned || e.weight === null || prev?.weight == null) return undefined
-    const gain = Math.round((e.weight - prev.weight) * 100) / 100
-    return gain > 0 ? `+${gain} kg` : undefined
+  /**
+   * Planned weights above the last ones used, e.g. "+1 kg" (each set group against the
+   * same group last time, or its last one); nothing when equal or lower.
+   */
+  function gainText(g: EntryGroup, prev: ExerciseEntry[]): string | undefined {
+    if (!planned || !prev.length) return undefined
+    const gains = new Set<number>()
+    g.entries.forEach((e, i) => {
+      const p = prev[Math.min(i, prev.length - 1)]
+      if (e.weight === null || p.weight === null) return
+      const gain = Math.round((e.weight - p.weight) * 100) / 100
+      if (gain > 0) gains.add(gain)
+    })
+    return gains.size ? [...gains].map((n) => `+${n} kg`).join(', ') : undefined
   }
 
   let root: HTMLElement | undefined = $state()
@@ -116,8 +142,13 @@
     if (n !== undefined) update(e, hand, { rpe: n ?? undefined })
   }
 
-  function toggleHands(e: ExerciseEntry) {
-    onupdate?.(e.id, e.hands ? joinHands(e) : splitHands(e))
+  /** "Per hand" applies to every set group of the exercise. */
+  function toggleHands(g: EntryGroup) {
+    const split = !g.entries[0].hands
+    for (const e of g.entries) {
+      if (split && !e.hands) onupdate?.(e.id, splitHands(e))
+      if (!split && e.hands) onupdate?.(e.id, joinHands(e))
+    }
   }
 
   /** Add buttons of the exercises not in the list yet. */
@@ -135,25 +166,63 @@
     else root?.querySelector<HTMLButtonElement>(`[data-entry="${id}"] button`)?.focus()
   }
 
-  async function remove(entryId: string) {
-    const exerciseId = entries.find((e) => e.id === entryId)?.exerciseId
-    onremove(entryId)
+  async function addGroup(g: EntryGroup) {
+    const id = onaddgroup?.(g.entries[g.entries.length - 1].id)
+    await tick()
+    root?.querySelector<HTMLInputElement>(`[data-entry="${id}"] input`)?.focus()
+  }
+
+  /** Removes the whole exercise: every set group. */
+  async function remove(g: EntryGroup) {
+    for (const e of g.entries) onremove(e.id)
     await tick()
     // Back on the exercise's own add button, now offered again.
-    const button = root?.querySelector<HTMLButtonElement>(`.add[data-exercise="${exerciseId}"]`) ?? addButtons()[0]
+    const button = root?.querySelector<HTMLButtonElement>(`.add[data-exercise="${g.exerciseId}"]`) ?? addButtons()[0]
     button?.focus()
   }
+
+  /** Removes one set group; the last one left removes the exercise. */
+  async function removeGroup(g: EntryGroup, e: ExerciseEntry) {
+    if (g.entries.length === 1) return remove(g)
+    onremove(e.id)
+    await tick()
+    root?.querySelector<HTMLButtonElement>(`.add-group[data-exercise="${g.exerciseId}"]`)?.focus()
+  }
 </script>
+
+{#snippet lastLine(last: string | undefined, gain: string | undefined, id: string)}
+  {#if last}
+    <span class="last" {id}>
+      <span>{last}</span>
+      {#if gain}<span class="gain">{gain}</span>{/if}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet addGroupButton(g: EntryGroup, name: string)}
+  {#if grouped}
+    <button
+      type="button"
+      class="add-group"
+      data-exercise={g.exerciseId}
+      aria-label={`Add sets to ${name} ${context}`}
+      onclick={() => addGroup(g)}
+    >
+      <span aria-hidden="true">+</span>
+      Add sets
+    </button>
+  {/if}
+{/snippet}
 
 <div class="exercises" bind:this={root}>
   {#if entries.length && !editable}
     <ul>
-      {#each entries as e (e.id)}
-        {@const name = entryName(e)}
-        <li class="entry pick" data-entry={e.id}>
+      {#each groups as g (g.exerciseId)}
+        {@const name = entryName(g.entries[0])}
+        <li class="entry pick" data-entry={g.entries[0].id}>
           <span class="name">{name}</span>
-          <span class="values">{valuesText(e, loadOnly)}</span>
-          <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
+          <span class="values">{groupsText(g.entries, loadOnly)}</span>
+          <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(g)}>
             <Icon name="trash" />
           </button>
         </li>
@@ -162,16 +231,17 @@
   {:else if entries.length && stacked}
     <!-- No column headings: each field carries its unit ("3 × 5", "20 kg", "RPE 8"). -->
     <ul class="stack">
-      {#each entries as e (e.id)}
-        {@const name = entryName(e)}
-        {@const prev = lastOf(e)}
+      {#each groups as g (g.exerciseId)}
+        {@const name = entryName(g.entries[0])}
+        {@const prev = lastOf(g)}
         {@const last = lastText(prev)}
-        {@const gain = gainText(e, prev)}
-        {@const describedBy = last ? `last-${e.id}` : undefined}
-        <li class="entry stacked" data-entry={e.id}>
+        {@const gain = gainText(g, prev)}
+        {@const describedBy = last ? `last-${g.entries[0].id}` : undefined}
+        {@const several = g.entries.length > 1}
+        <li class="entry stacked">
           <div class="title-row">
             <span class="name">{name}</span>
-            <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
+            <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(g)}>
               <Icon name="trash" />
             </button>
           </div>
@@ -179,84 +249,101 @@
             type="button"
             class="hand-toggle"
             role="switch"
-            aria-checked={!!e.hands}
+            aria-checked={!!g.entries[0].hands}
             aria-label={`${name} per hand ${context}`}
-            onclick={() => toggleHands(e)}
+            onclick={() => toggleHands(g)}
           >
             <span class="switch-label">Per hand</span>
             <span class="track" aria-hidden="true"><span class="knob"></span></span>
           </button>
-          {#each rowsOf(e) as row (row.hand ?? 'both')}
-            <div class="value-row">
-              {#if !loadOnly}
-                <input
-                  type="number"
-                  class="short"
-                  inputmode="numeric"
-                  min="0"
-                  max="99"
-                  aria-label={fieldLabel(name, row.hand, 'sets')}
-                  aria-describedby={describedBy}
-                  value={e.sets}
-                  oninput={(ev) => set(e, row.hand, 'sets', ev.currentTarget.value, 99)}
-                />
-                <span class="unit" aria-hidden="true">×</span>
-                <input
-                  type="number"
-                  class="short"
-                  inputmode="numeric"
-                  min="0"
-                  max="999"
-                  aria-label={fieldLabel(name, row.hand, 'reps')}
-                  aria-describedby={describedBy}
-                  value={row.reps}
-                  oninput={(ev) => set(e, row.hand, 'reps', ev.currentTarget.value, 999)}
-                />
+          {#each g.entries as e, i (e.id)}
+            {@const label = groupName(name, g, i)}
+            <div class="set-group" data-entry={e.id}>
+              {#if several}
+                <!-- A heading row per group, so its remove button takes no width from the fields. -->
+                <div class="group-head">
+                  <span class="group-label">Set group {i + 1}</span>
+                  <button
+                    type="button"
+                    class="icon-btn small remove"
+                    aria-label={`Remove ${label} ${context}`}
+                    onclick={() => removeGroup(g, e)}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </div>
               {/if}
-              <span class="field">
-                <input
-                  type="text"
-                  class="kg"
-                  inputmode="decimal"
-                  autocomplete="off"
-                  placeholder="–"
-                  aria-label={fieldLabel(name, row.hand, 'weight in kg')}
-                  aria-describedby={describedBy}
-                  value={row.weight ?? ''}
-                  aria-invalid={bad[key(e, 'kg', row.hand)] || undefined}
-                  oninput={(ev) => setWeight(e, row.hand, ev.currentTarget.value)}
-                />
-                <span class="unit" aria-hidden="true">kg</span>
-              </span>
-              <!-- After the load, so the fields stay put when Per hand is switched; RPE stays at the right edge. -->
-              {#if row.hand}
-                <span class="hand" title={HAND_LABEL[row.hand]} aria-hidden="true">{HAND_LABEL[row.hand][0]}</span>
-              {/if}
-              {#if rated}
-                <span class="field rpe">
-                  <span class="unit" aria-hidden="true">RPE</span>
-                  <input
-                    type="text"
-                    class="short"
-                    inputmode="decimal"
-                    autocomplete="off"
-                    placeholder="–"
-                    aria-label={fieldLabel(name, row.hand, 'RPE, 1 to 10, optional,')}
-                    aria-describedby={describedBy}
-                    value={row.rpe ?? ''}
-                    aria-invalid={bad[key(e, 'rpe', row.hand)] || undefined}
-                    oninput={(ev) => setRpe(e, row.hand, ev.currentTarget.value)}
-                  />
-                </span>
-              {/if}
+              <div class="rows">
+                {#each rowsOf(e) as row (row.hand ?? 'both')}
+                  <div class="value-row">
+                    {#if !loadOnly}
+                      <input
+                        type="number"
+                        class="short"
+                        inputmode="numeric"
+                        min="0"
+                        max="99"
+                        aria-label={fieldLabel(label, row.hand, 'sets')}
+                        aria-describedby={describedBy}
+                        value={e.sets}
+                        oninput={(ev) => set(e, row.hand, 'sets', ev.currentTarget.value, 99)}
+                      />
+                      <span class="unit" aria-hidden="true">×</span>
+                      <input
+                        type="number"
+                        class="short"
+                        inputmode="numeric"
+                        min="0"
+                        max="999"
+                        aria-label={fieldLabel(label, row.hand, 'reps')}
+                        aria-describedby={describedBy}
+                        value={row.reps}
+                        oninput={(ev) => set(e, row.hand, 'reps', ev.currentTarget.value, 999)}
+                      />
+                    {/if}
+                    <span class="field">
+                      <input
+                        type="text"
+                        class="kg"
+                        inputmode="decimal"
+                        autocomplete="off"
+                        placeholder="–"
+                        aria-label={fieldLabel(label, row.hand, 'weight in kg')}
+                        aria-describedby={describedBy}
+                        value={row.weight ?? ''}
+                        aria-invalid={bad[key(e, 'kg', row.hand)] || undefined}
+                        oninput={(ev) => setWeight(e, row.hand, ev.currentTarget.value)}
+                      />
+                      <span class="unit" aria-hidden="true">kg</span>
+                    </span>
+                    <!-- After the load, so the fields stay put when Per hand is switched; RPE stays at the right edge. -->
+                    {#if row.hand}
+                      <span class="hand" title={HAND_LABEL[row.hand]} aria-hidden="true">{HAND_LABEL[row.hand][0]}</span>
+                    {/if}
+                    {#if rated}
+                      <span class="field rpe">
+                        <span class="unit" aria-hidden="true">RPE</span>
+                        <input
+                          type="text"
+                          class="short"
+                          inputmode="decimal"
+                          autocomplete="off"
+                          placeholder="–"
+                          aria-label={fieldLabel(label, row.hand, 'RPE, 1 to 10, optional,')}
+                          aria-describedby={describedBy}
+                          value={row.rpe ?? ''}
+                          aria-invalid={bad[key(e, 'rpe', row.hand)] || undefined}
+                          oninput={(ev) => setRpe(e, row.hand, ev.currentTarget.value)}
+                        />
+                      </span>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
             </div>
           {/each}
-          {#if last}
-            <span class="last" id={describedBy}>
-              <span>{last}</span>
-              {#if gain}<span class="gain">{gain}</span>{/if}
-            </span>
-          {/if}
+          {@render addGroupButton(g, name)}
+          {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
         </li>
       {/each}
     </ul>
@@ -272,57 +359,66 @@
       <span></span>
     </div>
     <ul>
-      {#each entries as e (e.id)}
-        {@const name = entryName(e)}
-        {@const prev = lastOf(e)}
+      {#each groups as g (g.exerciseId)}
+        {@const name = entryName(g.entries[0])}
+        {@const prev = lastOf(g)}
         {@const last = lastText(prev)}
-        {@const gain = gainText(e, prev)}
-        {@const describedBy = last ? `last-${e.id}` : undefined}
-        <li class="entry" class:load-only={loadOnly} data-entry={e.id}>
-          <span class="name">{name}</span>
-          {#if !loadOnly}
-            <input
-              type="number"
-              inputmode="numeric"
-              min="0"
-              max="99"
-              aria-label={`${name} sets ${context}`}
-              aria-describedby={describedBy}
-              value={e.sets}
-              oninput={(ev) => set(e, undefined, 'sets', ev.currentTarget.value, 99)}
-            />
-            <span class="times" aria-hidden="true">×</span>
-            <input
-              type="number"
-              inputmode="numeric"
-              min="0"
-              max="999"
-              aria-label={`${name} reps ${context}`}
-              aria-describedby={describedBy}
-              value={e.reps}
-              oninput={(ev) => set(e, undefined, 'reps', ev.currentTarget.value, 999)}
-            />
+        {@const gain = gainText(g, prev)}
+        {@const describedBy = last ? `last-${g.entries[0].id}` : undefined}
+        <li class="entry" class:load-only={loadOnly}>
+          {#each g.entries as e, i (e.id)}
+            {@const label = groupName(name, g, i)}
+            <!-- One grid row per set group; the name only on the first. -->
+            <div class="grid-row" data-entry={e.id}>
+              <span class="name">{i === 0 ? name : ''}</span>
+              {#if !loadOnly}
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  max="99"
+                  aria-label={`${label} sets ${context}`}
+                  aria-describedby={describedBy}
+                  value={e.sets}
+                  oninput={(ev) => set(e, undefined, 'sets', ev.currentTarget.value, 99)}
+                />
+                <span class="times" aria-hidden="true">×</span>
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  max="999"
+                  aria-label={`${label} reps ${context}`}
+                  aria-describedby={describedBy}
+                  value={e.reps}
+                  oninput={(ev) => set(e, undefined, 'reps', ev.currentTarget.value, 999)}
+                />
+              {/if}
+              <input
+                type="text"
+                inputmode="decimal"
+                autocomplete="off"
+                placeholder="–"
+                aria-label={`${label} weight in kg ${context}`}
+                aria-describedby={describedBy}
+                value={e.weight ?? ''}
+                aria-invalid={bad[key(e, 'kg')] || undefined}
+                oninput={(ev) => setWeight(e, undefined, ev.currentTarget.value)}
+              />
+              <button
+                type="button"
+                class="icon-btn small remove"
+                aria-label={`Remove ${label} ${context}`}
+                onclick={() => removeGroup(g, e)}
+              >
+                <Icon name="trash" />
+              </button>
+            </div>
+          {/each}
+          {#if grouped}
+            <span class="wide">{@render addGroupButton(g, name)}</span>
           {/if}
-          <input
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="–"
-            aria-label={`${name} weight in kg ${context}`}
-            aria-describedby={describedBy}
-            value={e.weight ?? ''}
-            aria-invalid={bad[key(e, 'kg')] || undefined}
-            oninput={(ev) => setWeight(e, undefined, ev.currentTarget.value)}
-          />
-          <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(e.id)}>
-            <Icon name="trash" />
-          </button>
-          {#if last}
-            <span class="last" id={describedBy}>
-              <span>{last}</span>
-              {#if gain}<span class="gain">{gain}</span>{/if}
-            </span>
-          {/if}
+          {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
         </li>
       {/each}
     </ul>
@@ -362,6 +458,15 @@
     gap: var(--space-1-5);
   }
 
+  /* Each set group is one row of the exercise's grid; the add sets button gets a row of its own. */
+  .grid-row {
+    display: contents;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
   /* Pick-only (cycle pattern): name, values as text, remove. */
   .entry.pick {
     grid-template-columns: 1fr auto var(--size-control-sm);
@@ -396,6 +501,31 @@
     border: var(--space-px) solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface-raised);
+  }
+
+  /* A set group: its heading when there are several, then its value rows (one, or Left and Right). */
+  .set-group,
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .set-group {
+    gap: var(--space-1);
+  }
+
+  /* "Set group 2" and its remove button, a quiet line above the group's fields. */
+  .group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1-5);
+  }
+
+  .group-label {
+    font: var(--font-caption);
+    color: var(--color-text-muted);
   }
 
   .value-row {
@@ -656,7 +786,8 @@
     }
   }
 
-  .add:focus-visible {
+  .add:focus-visible,
+  .add-group:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: var(--space-0-5);
   }
@@ -712,6 +843,44 @@
   }
 
   .add:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* "+ Add sets": another set group for the exercise; quieter than the add exercise buttons. */
+  .add-group {
+    font: var(--font-caption);
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--size-control-sm);
+    padding: 0 var(--space-1-5);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+  }
+
+  /* Its label lines up with the fields above. */
+  .entry.stacked .add-group {
+    margin-block: calc(-1 * var(--space-1));
+    margin-inline-start: calc(-1 * var(--space-1-5));
+  }
+
+  @media (hover: hover) {
+    .add-group:hover {
+      background: var(--color-control-hover);
+      color: var(--color-text);
+    }
+  }
+
+  .add-group:active {
+    background: var(--color-control-pressed);
+  }
+
+  .add-group:disabled {
     opacity: 0.45;
     cursor: not-allowed;
   }

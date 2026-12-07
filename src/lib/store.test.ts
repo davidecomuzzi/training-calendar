@@ -3,6 +3,7 @@ import { entryFrom, setHand, splitHands } from './exercises'
 import { blankWeek, expandCycle } from './plan'
 import {
   addEntry,
+  addSetGroup,
   addMissingEntries,
   addExercise,
   addPlan,
@@ -39,6 +40,8 @@ import {
   bulkPlan,
   removeAdded,
   lastEntryBefore,
+  lastEntriesBefore,
+  removeEntry,
   restoreWeights,
   resultsFor,
   trainingWeight,
@@ -775,5 +778,77 @@ describe('routes and climbs', () => {
     if (!('data' in read)) throw new Error(read.error)
     expect(read.data.routes).toEqual([ROUTES[0]])
     expect(read.data.days['2026-10-13'][0].climbs!.map((c) => [c.id, c.crag])).toEqual([['c', 'Erto']])
+  })
+})
+
+describe('set groups', () => {
+  // A day may hold the same exercise more than once: 4 × 4 at 50 kg, then 5 × 5 at 60 kg.
+  let lift = ''
+  let other = ''
+  beforeAll(() => {
+    lift = addExercise('cond-strength')
+    other = addExercise('cond-strength')
+    updateExercise(lift, { name: 'Weighted pull-up', sets: 4, reps: 4, weight: 50 })
+    updateExercise(other, { name: 'Row', sets: 3, reps: 8, weight: 30 })
+  })
+
+  it('adds a group after the exercise\'s last one, from its values, without RPE', () => {
+    const owner = { kind: 'session' as const, iso: '2034-02-01', id: addSession('2034-02-01', 'cond-strength', { draft: true }) }
+    const first = addEntry(owner, lift)!
+    addEntry(owner, other)
+    updateEntry(owner, first, { rpe: 8 })
+    const second = addSetGroup(owner, first)!
+    updateEntry(owner, second, { sets: 5, reps: 5, weight: 60 })
+    expect(entriesOf(owner).map((e) => [e.exerciseId, e.sets, e.reps, e.weight, e.rpe])).toEqual([
+      [lift, 4, 4, 50, 8],
+      [lift, 5, 5, 60, undefined],
+      [other, 3, 8, 30, undefined],
+    ])
+    // Removing one group keeps the other.
+    removeEntry(owner, first)
+    expect(entriesOf(owner).map((e) => [e.exerciseId, e.weight])).toEqual([
+      [lift, 60],
+      [other, 30],
+    ])
+    removeSession('2034-02-01', owner.id)
+  })
+
+  it('keeps per hand values in the new group', () => {
+    const owner = { kind: 'session' as const, iso: '2034-02-02', id: addSession('2034-02-02', 'strength', { draft: true }) }
+    const x = addExercise('strength')
+    const id = addEntry(owner, x)!
+    updateEntry(owner, id, splitHands(entriesOf(owner)[0]))
+    updateEntry(owner, id, setHand(entriesOf(owner)[0], 'right', { weight: 25 }))
+    const second = addSetGroup(owner, id)!
+    expect(entriesOf(owner).find((e) => e.id === second)?.hands?.right.weight).toBe(25)
+    removeSession('2034-02-02', owner.id)
+    removeExercise(x)
+  })
+
+  it('starts the next log and plan from every group last time, plans 1 kg heavier each', () => {
+    const owner = { kind: 'session' as const, iso: '2034-02-03', id: addSession('2034-02-03', 'cond-strength') }
+    const first = addEntry(owner, lift)!
+    const second = addSetGroup(owner, first)!
+    updateEntry(owner, second, { sets: 5, reps: 5, weight: 60 })
+
+    expect(lastEntriesBefore('2034-02-04', lift, 'cond-strength')?.entries.map((e) => e.weight)).toEqual([50, 60])
+    expect(lastEntryBefore('2034-02-04', lift, 'cond-strength')?.entry.weight).toBe(50)
+
+    const log = { kind: 'session' as const, iso: '2034-02-04', id: addSession('2034-02-04', 'cond-strength', { draft: true }) }
+    addEntry(log, lift)
+    expect(entriesOf(log).map((e) => [e.sets, e.reps, e.weight])).toEqual([
+      [4, 4, 50],
+      [5, 5, 60],
+    ])
+    removeSession('2034-02-04', log.id)
+
+    const plan = addPlanFromLast('2034-02-06', 'cond-strength')
+    const planned = plansOn('2034-02-06').find((p) => p.id === plan)!
+    expect(planned.exercises!.map((e) => [e.sets, e.reps, e.weight])).toEqual([
+      [4, 4, 51],
+      [5, 5, 61],
+    ])
+    removePlan('2034-02-06', plan)
+    removeSession('2034-02-03', owner.id)
   })
 })
