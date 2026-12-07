@@ -214,21 +214,75 @@ body {
   border-top: var(--space-px) solid var(--color-border);
 }
 
-/* A block inside a section, set apart like a section: hairline, then its title. */
-.panel .subsection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-  padding-top: var(--space-6);
-  border-top: var(--space-px) solid var(--color-border);
-}
-
 .panel .section-title {
   font: var(--font-overline);
   margin: 0;
   letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+/* Cards already in a section (logged sessions, plans) under a title, above the add box. */
+.panel .card-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.panel .card-list + .card-list {
+  margin-top: var(--space-4);
+}
+
+/* "Log another session" / "Plan another session": the add box folded under a section's cards. */
+.panel .add-toggle {
+  justify-content: flex-start;
+  width: 100%;
+  height: var(--size-control-lg);
+  margin-top: var(--space-2);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.panel .add-toggle:hover {
+  background: var(--color-control-hover);
+}
+
+.panel .add-toggle:active {
+  background: var(--color-control-pressed);
+}
+
+.panel .add-toggle .option {
+  flex: 1;
+  text-align: start;
+}
+
+.panel .add-toggle .chevron {
+  display: inline-flex;
+  color: var(--color-text-muted);
+  transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.panel .add-toggle[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel .add-toggle .chevron {
+    transition: none;
+  }
+}
+
+.panel .list-title {
+  font: var(--font-subheading);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text);
+}
+
+.panel .list-title .count {
+  font: var(--font-label);
   color: var(--color-text-muted);
 }
 

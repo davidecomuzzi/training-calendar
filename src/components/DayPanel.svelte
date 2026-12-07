@@ -27,6 +27,7 @@
   import { GROUP_OF, type GroupId } from '../lib/activities'
   import ActivityPicker from './ActivityPicker.svelte'
   import GroupNav from './GroupNav.svelte'
+  import Icon from './Icon.svelte'
   import SessionCard from './SessionCard.svelte'
 
   interface Props {
@@ -107,6 +108,27 @@
     void iso
     section = { plan: 'training', session: 'training' }
   })
+  /*
+   * When a section already has cards, they come first and its add box folds
+   * behind "Log another session" / "Plan another session" (open again on another day
+   * only if the day has no cards). A draft in the box keeps it open.
+   */
+  let unfolded = $state<Record<'plan' | 'session', boolean>>({ plan: false, session: false })
+  $effect.pre(() => {
+    void iso
+    unfolded = { plan: false, session: false }
+  })
+  const hasCards = $derived<Record<'plan' | 'session', boolean>>({ plan: planningPlans.length > 0, session: loggingCount > 0 })
+  const folded = (kind: 'plan' | 'session') =>
+    hasCards[kind] && !unfolded[kind] && !(kind === 'plan' ? composingPlan : composingSession)
+
+  async function unfold(kind: 'plan' | 'session') {
+    unfolded[kind] = !unfolded[kind]
+    if (!unfolded[kind]) return
+    await tick()
+    panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] [role="tab"][aria-selected="true"]`)?.focus()
+  }
+
   const showPlanned = $derived(plannable || planningPlans.length > 0)
   const showLogged = $derived(loggable || loggingCount > 0)
 
@@ -123,9 +145,11 @@
   async function focusAddRow(kind: 'plan' | 'session') {
     await tick()
     // That section's selected tab, else the other section's (future days have no Logging).
+    // A folded add box: its "… another session" button.
     const tab = '[role="tab"][aria-selected="true"]'
     const row =
       panel?.querySelector<HTMLButtonElement>(`.group-nav[data-kind="${kind}"] ${tab}`) ||
+      panel?.querySelector<HTMLButtonElement>(`.add-toggle[data-kind="${kind}"]`) ||
       panel?.querySelector<HTMLButtonElement>(`.group-nav ${tab}`)
     row?.focus()
   }
@@ -163,7 +187,11 @@
 
   /** Confirming in the add box closes it (its tab shows again); the card shows in its section. */
   function settle(id: string, focusId = id) {
-    if (composing?.id === id) composing = null
+    if (composing?.id === id) {
+      // The new card shows at the top of its section; the add box folds again.
+      unfolded[composing.kind] = false
+      composing = null
+    }
     if (focusId) refocus(focusId)
   }
 
@@ -217,6 +245,24 @@
 </script>
 
 {#snippet addAccordions(kind: 'plan' | 'session', onadd: (type: ActivityType) => void)}
+  <!-- Under the section's cards: folded behind "… another session" until opened. -->
+  {#if hasCards[kind] && !(kind === 'plan' ? composingPlan : composingSession)}
+    <button
+      type="button"
+      class="btn add-toggle"
+      data-kind={kind}
+      aria-expanded={!folded(kind)}
+      onclick={() => unfold(kind)}
+    >
+      <Icon name="plus" />
+      <span class="option">{kind === 'plan' ? 'Plan another session' : 'Log another session'}</span>
+      <span class="chevron"><Icon name="chevron-down" /></span>
+    </button>
+  {/if}
+  {#if !folded(kind)}{@render groupNav(kind, onadd)}{/if}
+{/snippet}
+
+{#snippet groupNav(kind: 'plan' | 'session', onadd: (type: ActivityType) => void)}
   <!-- Training, Climbing and Assessment tabs over the selected group's categories; a draft opens in place of them. -->
   {@const draft = kind === 'plan' ? composingPlan : composingSession}
   <GroupNav
@@ -308,17 +354,34 @@
   />
 {/snippet}
 
+{#snippet loggedList()}
+  <!-- The day's logged sessions under their own title, apart from the add box above. -->
+  {#if otherLogs.length}
+    <div class="card-list" role="group" aria-labelledby="logged-title">
+      <h4 class="list-title" id="logged-title">Logged <span class="count">{otherLogs.length}</span></h4>
+      {#each otherLogs as x (x.id)}
+        {@render sessionCard(x, false)}
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet planningSection()}
-  <!-- Section title, then the add block in a closed accordion, then plan cards (drafts; confirmed too on future days). -->
+  <!-- Section title, then plan cards (drafts; confirmed too on future days), then the add box, folded when there are cards. -->
   <section class="section" aria-labelledby="planning-title">
     <h3 class="section-title" id="planning-title">Planning</h3>
+    {#if planningPlans.length}
+      <div class="card-list" role="group" aria-labelledby="planned-title">
+        <h4 class="list-title" id="planned-title">Planned <span class="count">{planningPlans.length}</span></h4>
+        {#each planningPlans as p (p.id)}
+          {@render planCard(p, false)}
+        {/each}
+      </div>
+    {/if}
     {#if plannable}
-      <!-- Tabs, Training selected (again on another day). -->
+      <!-- Tabs, Training selected (again on another day); folded when plans are above. -->
       {@render addAccordions('plan', plan)}
     {/if}
-    {#each planningPlans as p (p.id)}
-      {@render planCard(p, false)}
-    {/each}
   </section>
 {/snippet}
 
@@ -346,21 +409,9 @@
                 {@render sessionCard(item.session, false)}
               {/if}
             {/each}
-            {#if plannedItems.length && (loggable || otherLogs.length)}
-              <!-- Unplanned logging gets its own titled block under a hairline, like Planning. -->
-              <div class="subsection" role="group" aria-labelledby="other-title">
-                <h4 class="section-title" id="other-title">Other sessions</h4>
-                {#if loggable}{@render addAccordions('session', log)}{/if}
-                {#each otherLogs as x (x.id)}
-                  {@render sessionCard(x, false)}
-                {/each}
-              </div>
-            {:else}
-              {#if loggable}{@render addAccordions('session', log)}{/if}
-              {#each otherLogs as x (x.id)}
-                {@render sessionCard(x, false)}
-              {/each}
-            {/if}
+            {@render loggedList()}
+            <!-- Logging more: folded under the cards when the day has any. -->
+            {#if loggable}{@render addAccordions('session', log)}{/if}
           </section>
         {/if}
 

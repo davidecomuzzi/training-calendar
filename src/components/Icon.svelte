@@ -1,11 +1,13 @@
 <script lang="ts">
-  type Name = 'chevron-left' | 'chevron-right' | 'arrow-left' | 'close' | 'trash'
+  type Name = 'chevron-left' | 'chevron-right' | 'chevron-down' | 'plus' | 'arrow-left' | 'close' | 'trash'
 
   let { name }: { name: Name } = $props()
 
   const PATHS: Record<Name, string> = {
     'chevron-left': 'M15 6l-6 6 6 6',
     'chevron-right': 'M9 6l6 6-6 6',
+    'chevron-down': 'M6 9l6 6 6-6',
+    plus: 'M12 5v14M5 12h14',
     'arrow-left': 'M19 12H5M11 6l-6 6 6 6',
     close: 'M6 6l12 12M18 6L6 18',
     trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',

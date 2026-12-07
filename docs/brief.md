@@ -45,7 +45,7 @@ One person (the owner), on a desktop browser. No accounts, no sharing.
 ## Plan, confirm, log, confirm (added 2026-11-24)
 1. Plan a session: pick an activity and its details open in the same box (back arrow to choose again, which drops the draft); a draft plan, prefilled from the last session of that type; edit the exercises.
 2. Confirm plan: it becomes Planned, read-only, and shows in the year view. It stays in the Planning section until its day comes; from that day on it sits in the Logging section, waiting to be logged (changed 2026-11-25).
-3. Log session (on today or a past day): planned sessions, e.g. from the training cycle, come first in Logging, with other logging below under the Training, Climbing and Assessment tabs; a draft log prefilled from the plan; adjust it to what was actually done.
+3. Log session (on today or a past day): planned sessions, e.g. from the training cycle, come first in Logging, then the day's other logs, then "Log another session", folded while the day has cards, which opens the Training, Climbing and Assessment tabs (changed 2026-12-07); a draft log prefilled from the plan; adjust it to what was actually done.
    Or move it: "‹ Mon" and "Wed ›" move a confirmed plan, with its exercises, one day earlier or later (Undo in the toast). Each is offered only when its target day is tomorrow or later, so today's plan can only move ahead and a plan can't be moved onto today or into the past.
 4. Confirm log: it becomes Logged, read-only, and the day turns solid in the year view.
 Any confirmed card can be reopened with Edit (it leaves the year view until confirmed again). Logging without a plan follows the same draft then confirm steps. Cycles add confirmed plans directly.
