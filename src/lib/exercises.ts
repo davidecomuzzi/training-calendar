@@ -243,6 +243,17 @@ export function percentOf(kg: number | null, load: number | null): number | unde
   return kg === null || !load ? undefined : Math.round((kg / load) * 100)
 }
 
+/**
+ * The loads only, for a 1 rep max: "55 kg", per hand "L 50 kg, R 52.5 kg" ("–" for a
+ * missing load); several groups joined with ", then ".
+ */
+export function loadsText(list: readonly ExerciseEntry[]): string {
+  const kg = (w: number | null) => (w !== null ? `${w} kg` : '–')
+  return list
+    .map((e) => (e.hands ? `L ${kg(e.hands.left.weight)}, R ${kg(e.hands.right.weight)}` : kg(e.weight)))
+    .join(', then ')
+}
+
 /** One-line text of several set groups, e.g. "4 × 4 · 50 kg, then 5 × 5 · 60 kg". */
 export function groupsText(list: readonly ExerciseEntry[], loadOnly = false): string {
   return list.map((e) => valuesText(e, loadOnly)).join(', then ')

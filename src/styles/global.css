@@ -286,12 +286,12 @@ body {
   border-top: var(--space-px) solid var(--color-border);
 }
 
+/* Section titles ("Logging", "Planning") rank under the date (title) and above the
+   category names in the add box (subheading). */
 .panel .section-title {
-  font: var(--font-overline);
+  font: var(--font-heading);
   margin: 0;
-  letter-spacing: var(--tracking-wide);
-  text-transform: uppercase;
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 /* Cards already in a section (logged sessions, plans) under a title, above the add box. */

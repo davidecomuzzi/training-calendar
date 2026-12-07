@@ -2,7 +2,7 @@
   import { tick } from 'svelte'
   import { GROUPS, kgOnly, type Activity, type ActivityType, type CategoryId } from '../lib/activities'
   import { fromISO } from '../lib/dates'
-  import { arrowKg, assessedLoad, groupsText, isPlainArrow, parseCount, parseKg, percentOf } from '../lib/exercises'
+  import { arrowKg, assessedLoad, groupsText, isPlainArrow, loadsText, parseCount, parseKg, percentOf } from '../lib/exercises'
   import { addExercise, exercisesFor, latestAssessment, removeExercise, updateExercise } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 
@@ -31,11 +31,31 @@
 
   let dialog: HTMLDialogElement | undefined = $state()
 
+  /**
+   * Activities whose exercises are being edited. Each activity reads as compact lines
+   * ("Half crimp lift … 4 × 4 · 44 kg") until its Edit button turns them into fields.
+   */
+  let editing = $state<ActivityType[]>([])
+
   $effect(() => {
     if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    else if (!open && dialog.open) dialog.close()
+    if (open && !dialog.open) {
+      editing = []
+      dialog.showModal()
+    } else if (!open && dialog.open) dialog.close()
   })
+
+  /** Edit: fields for that activity, focus on the first name. Done: back to lines, focus on Edit. */
+  async function setEditing(type: ActivityType, on: boolean) {
+    editing = on ? [...editing, type] : editing.filter((t) => t !== type)
+    await tick()
+    if (on) dialog?.querySelector<HTMLInputElement>(`[data-group="${type}"] input`)?.focus()
+    else dialog?.querySelector<HTMLButtonElement>(`#edit-${type}`)?.focus()
+  }
+
+  function valuesOf(x: { sets: number; reps: number; weight: number | null }): string {
+    return `${x.sets} × ${x.reps}${x.weight !== null ? ` · ${x.weight} kg` : ''}`
+  }
 
   /** Arrow keys, Home and End move between tabs and select them (automatic activation). */
   async function onTabKey(e: KeyboardEvent) {
@@ -51,6 +71,7 @@
   }
 
   async function add(type: ActivityType) {
+    if (!editing.includes(type)) editing = [...editing, type]
     const id = addExercise(type)
     await tick()
     dialog?.querySelector<HTMLInputElement>(`#exercise-name-${id}`)?.focus()
@@ -59,7 +80,7 @@
   async function remove(id: string, type: ActivityType) {
     removeExercise(id)
     await tick()
-    dialog?.querySelector<HTMLButtonElement>(`#add-${type}`)?.focus()
+    dialog?.querySelector<HTMLButtonElement>(`#add-${type}, #edit-${type}`)?.focus()
   }
 
   function onBackdropClick(e: MouseEvent) {
@@ -67,26 +88,100 @@
   }
 </script>
 
+{#snippet assessedLine(label: string, test: NonNullable<ReturnType<typeof latestAssessment>>, short = false)}
+  {@const date = dateFmt.format(fromISO(test.iso))}
+  {@const values = groupsText(test.entries, kgOnly(test.type))}
+  <!-- The latest confirmed assessment of this exercise; the date opens its day. Shorter in the read view:
+       "1RM · 55 kg · 19 Nov 2026" for a 1 rep max, "Assessed 3 × 5 · 12.5 kg · …" otherwise. -->
+  <p class="assessed">
+    <span>
+      {short
+        ? kgOnly(test.type)
+          ? `1RM · ${loadsText(test.entries)} ·`
+          : `Assessed ${values} ·`
+        : `Last assessment: ${values} on`}
+    </span>
+    <button
+      type="button"
+      class="text-btn date"
+      aria-label={`${label} last assessed ${date}, open day`}
+      onclick={() => openDay(test.iso)}
+    >
+      {date}
+    </button>
+  </p>
+{/snippet}
+
+{#snippet shareOf(weight: number | null, test: NonNullable<ReturnType<typeof latestAssessment>>)}
+  {@const share = percentOf(weight, assessedLoad(test.entries))}
+  {#if share !== undefined}
+    <!-- The default weight as a share of the assessed load. -->
+    <span class="share">
+      <span class="sr-only">Default weight</span>
+      {share}%
+      <span class="sr-only">of the last assessment</span>
+    </span>
+  {/if}
+{/snippet}
+
 {#snippet activityGroup(a: Activity)}
   {@const list = exercisesFor(a.type)}
-  <section class="group" aria-labelledby={`group-${a.type}`}>
+  {@const isEditing = editing.includes(a.type)}
+  <section class="group" aria-labelledby={`group-${a.type}`} data-group={a.type}>
     <div class="group-head">
-      <h4 id={`group-${a.type}`}>
-        <span class="swatch" style:background={`var(--color-${a.type})`} aria-hidden="true"></span>
+      <h4 id={`group-${a.type}`} style:--accent={`var(--color-${a.type})`}>
         {a.option}
       </h4>
-      <button
-        type="button"
-        class="text-btn"
-        id={`add-${a.type}`}
-        aria-label={`Add ${a.label.toLowerCase()} exercise`}
-        onclick={() => add(a.type)}
-      >
-        + Add exercise
-      </button>
+      <div class="group-actions">
+        {#if isEditing || !list.length}
+          <button
+            type="button"
+            class="text-btn"
+            id={`add-${a.type}`}
+            aria-label={`Add ${a.label.toLowerCase()} exercise`}
+            onclick={() => add(a.type)}
+          >
+            + Add exercise
+          </button>
+        {/if}
+        {#if list.length}
+          <button
+            type="button"
+            class="text-btn"
+            class:strong={isEditing}
+            id={`edit-${a.type}`}
+            aria-label={isEditing ? `Done editing ${a.label.toLowerCase()} exercises` : `Edit ${a.label.toLowerCase()} exercises`}
+            onclick={() => setEditing(a.type, !isEditing)}
+          >
+            {isEditing ? 'Done' : 'Edit'}
+          </button>
+        {/if}
+      </div>
     </div>
 
-    {#if list.length}
+    {#if list.length && !isEditing}
+      <!-- Read view: one compact line per exercise, its assessment underneath. -->
+      <ul class="lines">
+        {#each list as x (x.id)}
+          {@const label = x.name || 'Untitled exercise'}
+          {@const test = latestAssessment(x.id)}
+          {@const share = test ? percentOf(x.weight, assessedLoad(test.entries)) : undefined}
+          <li class="line">
+            <span class="line-name">{label}</span>
+            <!-- "4 × 4 · 44 kg (80% of 1RM)": the share right after the load it describes. -->
+            <span class="line-values">
+              {valuesOf(x)}
+              {#if test && share !== undefined}
+                <span class="line-share">({share}% of {kgOnly(test.type) ? '1RM' : 'assessment'})</span>
+              {/if}
+            </span>
+            {#if test}
+              {@render assessedLine(label, test, true)}
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {:else if list.length}
       <div class="row labels" aria-hidden="true">
         <span>Name</span>
         <span>Sets</span>
@@ -161,28 +256,8 @@
               <Icon name="trash" />
             </button>
             {#if test}
-              {@const date = dateFmt.format(fromISO(test.iso))}
-              <!-- The latest confirmed assessment of this exercise; the date opens its day. -->
-              <p class="assessed">
-                <span>Last assessment: {groupsText(test.entries, kgOnly(test.type))} on</span>
-                <button
-                  type="button"
-                  class="text-btn date"
-                  aria-label={`${label} last assessed ${date}, open day`}
-                  onclick={() => openDay(test.iso)}
-                >
-                  {date}
-                </button>
-              </p>
-              {@const share = percentOf(x.weight, assessedLoad(test.entries))}
-              {#if share !== undefined}
-                <!-- Under the kg field: the default weight as a share of the assessed load. -->
-                <span class="share">
-                  <span class="sr-only">Default weight</span>
-                  {share}%
-                  <span class="sr-only">of the last assessment</span>
-                </span>
-              {/if}
+              {@render assessedLine(label, test)}
+              {@render shareOf(x.weight, test)}
             {/if}
           </li>
         {/each}
@@ -236,7 +311,6 @@
 
     <footer class="foot">
       <p class="note">Deleting an exercise keeps it on days where it was already logged or planned.</p>
-      <button type="button" class="btn btn-primary" onclick={() => dialog?.close()}>Done</button>
     </footer>
   </div>
 </dialog>
@@ -336,19 +410,76 @@
     gap: var(--space-2);
   }
 
-  h4 {
-    font: var(--font-subheading);
+  .group-actions {
     display: flex;
     align-items: center;
-    gap: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  /* Done while editing: semibold, so the way out stands out from "+ Add exercise". */
+  .text-btn.strong {
+    font-weight: var(--weight-semibold);
+  }
+
+  /* Read view: name on the left, "4 × 4 · 44 kg" on the right; the assessment line and the
+     share of it underneath, a related gap below. Rows an item gap apart, a hairline between. */
+  .lines {
+    gap: 0;
+  }
+
+  .line {
+    font: var(--font-body-sm);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--gap-related) var(--space-4);
+    padding-block: var(--gap-item);
+    border-top: var(--space-px) solid var(--color-border);
+  }
+
+  .line:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .line-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .line-values {
+    font-weight: var(--weight-semibold);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* order: 0 undoes the phone rule that moves the edit rows' assessment line last. */
+  .line .assessed {
+    grid-column: 1 / -1;
+    order: 0;
     margin: 0;
   }
 
-  .swatch {
-    width: var(--size-swatch);
-    height: var(--size-swatch);
-    border-radius: var(--radius-full);
+  .line-share {
+    font-weight: var(--weight-regular);
+    color: var(--color-text-muted);
   }
+
+  /* A caption-high date button in the read lines (24px target, also on touch screens). */
+  .line .date {
+    height: auto;
+    min-height: var(--space-6);
+  }
+
+  /* The activity as an overline in its colour, like the session cards ("STRENGTH"). */
+  h4 {
+    font: var(--font-overline);
+    margin: 0;
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
 
   ul {
     display: flex;

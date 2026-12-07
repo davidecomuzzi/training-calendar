@@ -6,6 +6,7 @@ import {
   copyEntries,
   groupEntries,
   groupsText,
+  loadsText,
   joinHands,
   mapWeights,
   parseRpe,
@@ -123,6 +124,12 @@ describe('set groups', () => {
 
   it('reads as one line', () => {
     expect(groupsText([a1, a2])).toBe('4 × 4 · 50 kg, then 5 × 5 · 60 kg')
+  })
+
+  it('reads only the loads of a 1 rep max, per hand when split', () => {
+    expect(loadsText([entry({ sets: 1, reps: 1, weight: 55 })])).toBe('55 kg')
+    const split = entry({ sets: 1, reps: 1, weight: 50, hands: { left: { reps: 1, weight: 50 }, right: { reps: 1, weight: null } } })
+    expect(loadsText([split])).toBe('L 50 kg, R –')
   })
 })
 

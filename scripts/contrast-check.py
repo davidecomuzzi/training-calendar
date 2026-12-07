@@ -8,7 +8,7 @@ import json
 import re
 import sys
 
-ACTIVITY_TOKENS = ["strength", "endurance", "cond-strength", "cond-endurance", "climb-outdoor", "climb-indoor", "boulder-indoor", "boulder-outdoor", "assess-strength", "assess-endurance", "assess-cond-strength"]
+ACTIVITY_TOKENS = ["strength", "endurance", "power-endurance", "cond-strength", "cond-endurance", "climb-outdoor", "climb-indoor", "boulder-indoor", "boulder-outdoor", "assess-strength", "assess-endurance", "assess-cond-strength"]
 
 PAIRS = [
     # (foreground, background, minimum ratio, label)
@@ -34,10 +34,14 @@ PAIRS = [
         (a, "surface", 3.0, f"{a} marker on panel"),
     )
 ] + [
-    # Training and assessment cards are titled ("Training strength", "Assessment") in the activity colour.
-    (a, "surface-raised", 4.5, f"card title in {a}")
+    # Session cards are titled ("Training", "Climbing", "Assessment") in the activity colour.
+    pair
     for a in ACTIVITY_TOKENS
-    if a.startswith("assess-") or a in ("strength", "endurance", "cond-strength", "cond-endurance")
+    for pair in (
+        (a, "surface-raised", 4.5, f"card title in {a}"),
+        (a, "surface", 4.5, f"draft title in {a} in the add box"),
+        # Activity buttons in the add box keep the surface on hover and press (border states).
+    )
 ] + [
     ("danger", "surface", 4.5, "remove button text"),
     ("success", "surface", 4.5, "weight step on plan"),

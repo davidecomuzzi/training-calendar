@@ -284,7 +284,7 @@
       {:else if composingSession && kind === 'session'}
         {@render sessionCard(composingSession, true)}
       {:else}
-        <ActivityPicker {kind} {group} onpick={onadd} />
+        <ActivityPicker {group} onpick={onadd} />
       {/if}
     {/snippet}
   </GroupNav>
@@ -296,7 +296,6 @@
     {embedded}
     type={p.type}
     draft={!!p.draft}
-    solid={false}
     status={!p.draft && isPast ? 'Missed' : ''}
     primary={p.draft
       ? {
@@ -330,7 +329,6 @@
     {embedded}
     type={x.type}
     draft={!!x.draft}
-    solid={true}
     status=""
     primary={x.draft
       ? {

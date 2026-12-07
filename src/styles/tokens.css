@@ -112,6 +112,7 @@
   --color-success: #2f7a3d;
   --color-strength: #b04600;
   --color-endurance: #0a66a3;
+  --color-power-endurance: #8a2fb5;
   --color-cond-strength: #b04600;
   --color-cond-endurance: #0a66a3;
   --color-climb-outdoor: #2f7a3d;
@@ -151,6 +152,7 @@
     --color-success: #7cc98a;
     --color-strength: #ff9a5c;
     --color-endurance: #6cb8f2;
+    --color-power-endurance: #cf8ff0;
     --color-cond-strength: #ff9a5c;
     --color-cond-endurance: #6cb8f2;
     --color-climb-outdoor: #7cc98a;

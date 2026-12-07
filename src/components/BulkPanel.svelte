@@ -166,7 +166,6 @@
                   embedded
                   type={draft.type}
                   draft
-                  solid={false}
                   status=""
                   primary={{ label: `Plan on ${days(planTargets.length)}`, run: applyDraft }}
                   onremove={discard}
@@ -177,7 +176,7 @@
                   </p>
                 {/if}
               {:else}
-                <ActivityPicker {kind} {group} {onpick} />
+                <ActivityPicker {group} {onpick} />
               {/if}
             {/snippet}
           </GroupNav>

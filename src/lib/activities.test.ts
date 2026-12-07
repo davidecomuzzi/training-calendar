@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITIES, CATEGORIES, CATEGORY_LABEL, GROUPS, kgOnly, libraryType, OPTION_LABEL } from './activities'
+import { ACTIVITIES, CATEGORIES, CATEGORY_LABEL, GROUPS, kgOnly, libraryType, perHand, OPTION_LABEL } from './activities'
 
 describe('categories', () => {
-  it('split finger training and conditioning into strength and endurance', () => {
+  it('split finger training into strength, endurance and power endurance, conditioning into strength and volume', () => {
     const options = (id: string) => CATEGORIES.find((c) => c.id === id)!.activities.map((a) => a.option)
-    expect(options('finger')).toEqual(['Strength', 'Endurance'])
-    expect(options('conditioning')).toEqual(['Strength', 'Endurance'])
+    expect(options('finger')).toEqual(['Strength', 'Endurance', 'Power endurance'])
+    expect(options('conditioning')).toEqual(['Strength', 'Volume'])
     expect(options('assess-finger')).toEqual(['Strength', 'Endurance'])
     expect(options('assess-conditioning')).toEqual(['Strength'])
   })
@@ -32,6 +32,7 @@ describe('libraryType', () => {
     expect(Object.fromEntries(ACTIVITIES.map((a) => [a.type, libraryType(a.type)]))).toEqual({
       strength: 'strength',
       endurance: 'endurance',
+      'power-endurance': 'power-endurance',
       'cond-strength': 'cond-strength',
       'cond-endurance': 'cond-endurance',
       'climb-indoor': undefined,
@@ -46,5 +47,13 @@ describe('libraryType', () => {
 
   it('records only the load for finger strength assessments', () => {
     expect(ACTIVITIES.filter((a) => kgOnly(a.type)).map((a) => a.type)).toEqual(['assess-strength'])
+  })
+})
+
+describe('perHand', () => {
+  it('covers every finger training activity, power endurance included, and not conditioning', () => {
+    expect(perHand('power-endurance')).toBe(true)
+    expect(perHand('strength')).toBe(true)
+    expect(perHand('cond-strength')).toBe(false)
   })
 })

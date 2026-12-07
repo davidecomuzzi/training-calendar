@@ -57,8 +57,7 @@
           {#each c.activities as a (a.type)}
             {@const list = resultsFor(a.type)}
             <section class="group" aria-labelledby={`results-${a.type}`}>
-              <h4 id={`results-${a.type}`}>
-                <span class="swatch" style:background={`var(--color-${a.type})`} aria-hidden="true"></span>
+              <h4 id={`results-${a.type}`} style:--accent={`var(--color-${a.type})`}>
                 {a.option}
               </h4>
               {#if list.length}
@@ -112,9 +111,6 @@
       {/each}
     </div>
 
-    <footer class="foot">
-      <button type="button" class="btn btn-primary" onclick={() => dialog?.close()}>Done</button>
-    </footer>
   </div>
 </dialog>
 
@@ -154,7 +150,7 @@
 
   .inner {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto 1fr;
     max-height: inherit;
   }
 
@@ -182,7 +178,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-    padding: 0 var(--inset-panel) var(--inset-card);
+    padding: 0 var(--inset-panel) var(--inset-panel);
     overflow-y: auto;
   }
 
@@ -211,19 +207,15 @@
     gap: var(--gap-item);
   }
 
+  /* The activity as an overline in its colour, like the session cards ("STRENGTH"). */
   h4 {
-    font: var(--font-subheading);
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
+    font: var(--font-overline);
     margin: 0;
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    color: var(--accent);
   }
 
-  .swatch {
-    width: var(--size-swatch);
-    height: var(--size-swatch);
-    border-radius: var(--radius-full);
-  }
 
   ol,
   ul {
@@ -300,10 +292,4 @@
     overflow-wrap: anywhere;
   }
 
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    padding: var(--inset-card) var(--inset-panel) var(--inset-panel);
-    border-top: var(--space-px) solid var(--color-border);
-  }
 </style>

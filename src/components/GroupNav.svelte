@@ -90,6 +90,12 @@
 <style>
   /* The segmented tabs (`.tabs`, `.tab`) are shared: see global.css. */
 
+  /* Tabs and their panel are blocks of one container: gap-group apart, like the categories
+     inside the panel. Back and its draft stay an item apart (the add block's gap-item). */
+  .group-nav:not(.composing) {
+    gap: var(--gap-group);
+  }
+
   .tab-panel {
     display: flex;
     flex-direction: column;

@@ -1,7 +1,7 @@
 <script lang="ts">
   /*
    * Plan a training cycle: a start and a number of weeks, then a focus (finger
-   * strength or endurance). Once those are set, one week appears as a table of
+   * strength, endurance or power endurance). Once those are set, one week appears as a table of
    * days by category; it repeats for every week of the cycle.
    */
   import { ACTIVITY_LABEL, CATEGORIES, orderTypes, type ActivityType } from '../lib/activities'
@@ -22,9 +22,9 @@
   let { open, onclose, onapplied }: Props = $props()
 
   const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-  type Focus = Extract<ActivityType, 'strength' | 'endurance'>
-  const FOCUSES: Focus[] = ['strength', 'endurance']
-  const FOCUS_LABEL: Record<Focus, string> = { strength: 'Strength', endurance: 'Endurance' }
+  type Focus = Extract<ActivityType, 'strength' | 'endurance' | 'power-endurance'>
+  const FOCUSES: Focus[] = ['strength', 'endurance', 'power-endurance']
+  const FOCUS_LABEL: Record<Focus, string> = { strength: 'Strength', endurance: 'Endurance', 'power-endurance': 'Power endurance' }
   /** The table's columns: finger training (the focus type) and conditioning (its activities). */
   type Column = 'finger' | 'conditioning'
   const CONDITIONING = CATEGORIES.find((c) => c.id === 'conditioning')!.activities.map((a) => a.type)
@@ -139,7 +139,6 @@
           {#each FOCUSES as f (f)}
             <label class="focus-option" style:--accent={`var(--color-${f})`}>
               <input type="radio" name="cycle-focus" value={f} checked={focus === f} onchange={() => setFocus(f)} />
-              <span class="marker small solid" aria-hidden="true"></span>
               {FOCUS_LABEL[f]}
             </label>
           {/each}
@@ -339,7 +338,7 @@
     color: var(--color-text-muted);
   }
 
-  /* Focus: two pill radios, Strength or Endurance. */
+  /* Focus: three pill radios, Strength, Endurance or Power endurance. */
   .focus {
     display: flex;
     flex-direction: column;
@@ -359,27 +358,29 @@
     gap: var(--space-2);
   }
 
+  /* The word in its activity colour, no marker (like the cards). The states keep the surface
+     behind it, where the colour reaches 4.5:1: hover and pressed show on the border. */
   .focus-option {
     font: var(--font-label);
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
     height: var(--size-control);
-    padding-inline: var(--space-3) var(--space-4);
+    padding-inline: var(--space-4);
     border: var(--space-px) solid var(--color-border-strong);
     border-radius: var(--radius-full);
     background: var(--color-surface);
+    color: var(--accent);
     cursor: pointer;
   }
 
   @media (hover: hover) {
     .focus-option:hover {
-      background: var(--color-control-hover);
+      border-color: var(--color-text-muted);
     }
   }
 
   .focus-option:active {
-    background: var(--color-control-pressed);
+    border-color: var(--color-text);
   }
 
   .focus-option:has(input:checked) {

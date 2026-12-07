@@ -1,7 +1,7 @@
 <script lang="ts">
   // One card for both faces of a training: a plan and a logged session.
   // Draft: editable, dashed, with a Confirm action. Confirmed: read-only summary.
-  import { ACTIVITY_LABEL, CATEGORY_LABEL, GROUP_OF, hasRoutes, kgOnly, OPTION_LABEL, type ActivityType } from '../lib/activities'
+  import { ACTIVITY_LABEL, CATEGORY_LABEL, GROUP_OF, hasRoutes, kgOnly, type ActivityType } from '../lib/activities'
   import {
     addClimb,
     addEntry,
@@ -39,8 +39,6 @@
     type: ActivityType
     /** Unconfirmed: fields are editable and the card shows its confirm action. */
     draft: boolean
-    /** Solid marker (done) instead of the planned outline marker. */
-    solid: boolean
     /** Status worth showing beside the activity, e.g. "Missed"; empty otherwise (the section and marker already say planned or logged). */
     status: string
     /** Main next step: "Confirm plan", "Log session", "Confirm log". */
@@ -53,23 +51,26 @@
     onremove: () => void
     /**
      * Shown inside the add box: no frame of its own, no remove (the box's Back drops it),
-     * and titled like the activity buttons: category / option ("Finger training / Strength").
+     * with the same overline title as every card.
      */
     embedded?: boolean
   }
 
-  let { owner, type, draft, solid, status, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
+  let { owner, type, draft, status, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
 
   const label = $derived(ACTIVITY_LABEL[type])
   const what = $derived(owner.kind === 'plan' ? 'planned' : 'logged')
   const entries = $derived(entriesOf(owner))
   const options = $derived(exercisesFor(type))
   /**
-   * Training and assessment cards: no marker, a short overline title in the activity colour,
-   * "TRAINING" or "ASSESSMENT" (the colour and the exercises say which; the card's accessible
-   * name says it in full), and the values in the text colour. Climbing keeps marker and name.
+   * Every card: no marker, a short overline title in the activity colour,
+   * "TRAINING", "CLIMBING", "BOULDERING" or "ASSESSMENT" (the colour and the contents say which; the card's accessible
+   * name says it in full), and the values in the text colour. Training and assessments
+   * name their group; climbing names its category, "Climbing" or "Bouldering".
    */
-  const kind = $derived(GROUP_OF[type] === 'assessment' ? 'Assessment' : GROUP_OF[type] === 'training' ? 'Training' : '')
+  const kind = $derived(
+    GROUP_OF[type] === 'assessment' ? 'Assessment' : GROUP_OF[type] === 'training' ? 'Training' : CATEGORY_LABEL[type],
+  )
   /** Finger strength assessments are a 1 rep max: 1 × 1 and the load. */
   const loadOnly = $derived(kgOnly(type))
   /** Outdoor climbing logs: the crag and routes climbed (plans have none). */
@@ -83,29 +84,16 @@
   class="card"
   class:draft
   class:embedded
-  class:kinded={!!kind && !embedded}
   data-card={owner.id}
   style:--accent={`var(--color-${type})`}
   aria-label={`${label}, ${status ? status.toLowerCase() : draft ? 'not confirmed' : what}`}
 >
   <header class="card-head">
-    {#if embedded}
-      <!-- Inside the add box, titled like the activity buttons: "Finger training / ■ Strength" (accessible name stays full). -->
-      <p class="title">
-        <span>{CATEGORY_LABEL[type]} /</span>
-        <span class="option">
-          <span class="marker small" class:solid aria-hidden="true"></span>
-          {OPTION_LABEL[type]}
-        </span>
-        {#if status}<span class="status">{status}</span>{/if}
-      </p>
-    {:else}
-      {#if !kind}<span class="marker small" class:solid aria-hidden="true"></span>{/if}
-      <p class="title" class:kind={!!kind}>
-        {kind || label}
-        {#if status}<span class="status">{status}</span>{/if}
-      </p>
-    {/if}
+    <!-- The same title everywhere, also inside the add box (the accessible name stays full). -->
+    <p class="title kind">
+      {kind}
+      {#if status}<span class="status">{status}</span>{/if}
+    </p>
     {#if onedit}
       <button type="button" class="text-btn" onclick={onedit}>Edit</button>
     {/if}
@@ -244,7 +232,7 @@
   }
 
   /* The values read as the point of the card. */
-  .card.kinded .numbers {
+  .card .numbers {
     color: var(--color-text);
     font-weight: var(--weight-semibold);
   }
@@ -287,12 +275,6 @@
     margin: 0;
   }
 
-  /* "■ Strength" after the category: the marker sits in front of the option, as on the activity buttons. */
-  .option {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1-5);
-  }
 
   .status {
     font: var(--font-caption);

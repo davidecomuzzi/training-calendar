@@ -178,9 +178,6 @@
       </section>
     </div>
 
-    <footer class="foot">
-      <button type="button" class="btn btn-primary" onclick={() => dialog?.close()}>Done</button>
-    </footer>
   </div>
 </dialog>
 
@@ -220,7 +217,7 @@
 
   .inner {
     display: grid;
-    grid-template-rows: auto 1fr auto;
+    grid-template-rows: auto 1fr;
     max-height: inherit;
   }
 
@@ -242,7 +239,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-    padding: 0 var(--inset-panel) var(--inset-card);
+    padding: 0 var(--inset-panel) var(--inset-panel);
     overflow-y: auto;
   }
 
@@ -362,10 +359,4 @@
     margin: 0;
   }
 
-  .foot {
-    display: flex;
-    justify-content: flex-end;
-    padding: var(--inset-card) var(--inset-panel) var(--inset-panel);
-    border-top: var(--space-px) solid var(--color-border);
-  }
 </style>

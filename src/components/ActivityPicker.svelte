@@ -5,13 +5,11 @@
   import Icon from './Icon.svelte'
 
   interface Props {
-    /** Plan buttons carry the outline marker, log buttons the solid one. */
-    kind: 'plan' | 'session'
     group: GroupId
     onpick: (type: ActivityType) => void
   }
 
-  let { kind, group, onpick }: Props = $props()
+  let { group, onpick }: Props = $props()
 
   const categories = $derived(GROUPS.find((g) => g.id === group)?.categories ?? [])
 </script>
@@ -22,9 +20,9 @@
     <p class="add-cat-label" aria-hidden="true">{c.label}</p>
     <div class="add-buttons">
       {#each c.activities as a (a.type)}
+        <!-- The option as an overline in the activity colour ("STRENGTH"), like the cards; no marker. -->
         <button type="button" class="btn add-btn" aria-label={a.label} onclick={() => onpick(a.type)}>
-          <span class="marker small" class:solid={kind === 'session'} style:--accent={`var(--color-${a.type})`} aria-hidden="true"></span>
-          <span class="option">{a.option}</span>
+          <span class="option" style:--accent={`var(--color-${a.type})`}>{a.option}</span>
           <!-- Leads on to the activity's exercises. -->
           <Icon name="chevron-right" />
         </button>
@@ -37,14 +35,14 @@
   .add-cat {
     display: flex;
     flex-direction: column;
-    gap: var(--gap-related);
+    gap: var(--gap-item);
   }
 
+  /* The category heads its buttons: a subheading in the text colour, above the overline labels. */
   .add-cat-label {
-    font: var(--font-caption);
+    font: var(--font-subheading);
     margin: 0;
-    padding-inline: var(--space-1);
-    color: var(--color-text-muted);
+    color: var(--color-text);
   }
 
   /* One option per row, full width, under the category name. */
@@ -54,7 +52,7 @@
     gap: var(--gap-item);
   }
 
-  /* A row that leads on: marker, option, then a chevron at the right edge. */
+  /* A row that leads on: the option, then a chevron at the right edge. */
   .add-btn {
     justify-content: flex-start;
     min-width: 0;
@@ -64,8 +62,12 @@
   }
 
   .option {
+    font: var(--font-overline);
     flex: 1;
+    letter-spacing: var(--tracking-wide);
     text-align: start;
+    text-transform: uppercase;
+    color: var(--accent);
   }
 
   .add-btn :global(.icon) {
@@ -73,11 +75,25 @@
     transition: transform var(--dur-fast) var(--ease-standard);
   }
 
+  /*
+   * States keep the surface behind the coloured label (it reaches 4.5:1 only there): hover
+   * darkens the border and nudges the chevron; pressed takes the text colour for the border.
+   */
   @media (hover: hover) {
+    .add-btn:hover {
+      border-color: var(--color-text-muted);
+      background: var(--color-surface);
+    }
+
     .add-btn:hover :global(.icon) {
       color: var(--color-text);
       transform: translateX(var(--space-0-5));
     }
+  }
+
+  .add-btn:active {
+    border-color: var(--color-text);
+    background: var(--color-surface);
   }
 
   @media (prefers-reduced-motion: reduce) {

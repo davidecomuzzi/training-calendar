@@ -3,8 +3,9 @@
 export type ActivityType =
   | 'strength'
   | 'endurance'
+  | 'power-endurance'
   | 'cond-strength'
-  | 'cond-endurance'
+  | 'cond-endurance' // shown as "Volume" (renamed 2026-12-07; the stored ID stays)
   | 'climb-indoor'
   | 'climb-outdoor'
   | 'boulder-indoor'
@@ -34,8 +35,9 @@ export interface Activity {
 export const ACTIVITIES: readonly Activity[] = [
   { type: 'strength', category: 'finger', label: 'Finger strength', option: 'Strength', short: 'Str' },
   { type: 'endurance', category: 'finger', label: 'Finger endurance', option: 'Endurance', short: 'End' },
+  { type: 'power-endurance', category: 'finger', label: 'Finger power endurance', option: 'Power endurance', short: 'PE' },
   { type: 'cond-strength', category: 'conditioning', label: 'Conditioning strength', option: 'Strength', short: 'Str' },
-  { type: 'cond-endurance', category: 'conditioning', label: 'Conditioning endurance', option: 'Endurance', short: 'End' },
+  { type: 'cond-endurance', category: 'conditioning', label: 'Conditioning volume', option: 'Volume', short: 'Vol' },
   { type: 'climb-indoor', category: 'sport', label: 'Indoor climbing', option: 'Indoor', short: 'In' },
   { type: 'climb-outdoor', category: 'sport', label: 'Outdoor climbing', option: 'Outdoor', short: 'Out' },
   { type: 'boulder-indoor', category: 'boulder', label: 'Indoor bouldering', option: 'Indoor', short: 'In' },
@@ -131,10 +133,10 @@ export function hasRoutes(type: ActivityType): boolean {
 /** Finger training and finger assessments: exercises can be logged per hand and rated (RPE). */
 export function perHand(type: ActivityType): boolean {
   const own = libraryType(type)
-  return own === 'strength' || own === 'endurance'
+  return own === 'strength' || own === 'endurance' || own === 'power-endurance'
 }
 
-export const ACTIVITY_LABEL =Object.fromEntries(ACTIVITIES.map((a) => [a.type, a.label])) as Record<
+export const ACTIVITY_LABEL = Object.fromEntries(ACTIVITIES.map((a) => [a.type, a.label])) as Record<
   ActivityType,
   string
 >
@@ -145,7 +147,7 @@ export const ACTIVITY_TYPES = new Set<string>(ACTIVITIES.map((a) => a.type))
  * Types renamed in later versions: version 3 had a single "climb" (now outdoor
  * climbing). Conditioning was one activity, then (versions 5 and 6) one activity
  * per exercise; from version 7 it is Strength (pull-ups, biceps curls) and
- * Endurance (wrist twists), with the exercises in the library. The same for the
+ * Endurance (wrist twists; shown as Volume since 2026-12-07), with the exercises in the library. The same for the
  * conditioning assessment, which only has Strength.
  */
 export const LEGACY_TYPES: Record<string, ActivityType> = {
