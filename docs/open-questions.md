@@ -1,6 +1,6 @@
 # Open questions
 
-- **Automatic backup**: export and restore are manual (Backup button). There is no reminder or automatic copy yet, so a cleared browser loses anything logged since the last export.
+- **Automatic backup**: export and restore are manual (Backup… in Settings). There is no reminder or automatic copy yet, so a cleared browser loses anything logged since the last export.
 - **More session details**: duration, intensity (RPE), location were left out of v1 on purpose. Revisit when adding stats.
 - **Sync between devices**: optional Dropbox sync (2026-12-07, decision 004). Conflicts keep one whole copy (no merge); the route list uploads with every change.
 - **Phone layout**: built (2026-12-07, `docs/mobile-design.md`, decision 005). Still to check on a real iPhone: whether Dropbox sign-in from the Home Screen app returns to the app or opens Safari (which would sign in Safari's separate copy); if it does, standalone sign-in needs another return path. Also the VoiceOver pass on the month cells, mini months and sheets.

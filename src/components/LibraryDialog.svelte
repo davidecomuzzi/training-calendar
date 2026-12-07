@@ -1,72 +1,53 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { GROUPS, type Activity, type ActivityType } from '../lib/activities'
-  import { parseCount, parseKg } from '../lib/exercises'
-  import { cragsOf, readRoutes, type Route } from '../lib/routes'
-  import { addExercise, exercisesFor, importRoutes, log, removeExercise, updateExercise } from '../lib/store.svelte'
+  import { GROUPS, kgOnly, type Activity, type ActivityType, type CategoryId } from '../lib/activities'
+  import { fromISO } from '../lib/dates'
+  import { arrowKg, assessedLoad, groupsText, isPlainArrow, parseCount, parseKg, percentOf } from '../lib/exercises'
+  import { addExercise, exercisesFor, latestAssessment, removeExercise, updateExercise } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 
   interface Props {
     open: boolean
     onclose: () => void
+    /** Opens a day in the side panel (the dialog closes first): an exercise's latest assessment. */
+    onopenday: (iso: string) => void
   }
 
-  let { open, onclose }: Props = $props()
+  let { open, onclose, onopenday }: Props = $props()
 
-  /** Training categories only: assessments use these exercises, climbing has none. */
+  const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+
+  function openDay(iso: string) {
+    dialog?.close()
+    onopenday(iso)
+  }
+
+  /** Training categories only, one tab each (Finger training, Conditioning): assessments use these exercises, climbing has none. */
   const categories = GROUPS.find((g) => g.id === 'training')!.categories
 
+  /** Selected tab; kept while the dialog is closed and opened again. */
+  let tab = $state<CategoryId>(categories[0].id)
+  const category = $derived(categories.find((c) => c.id === tab) ?? categories[0])
+
   let dialog: HTMLDialogElement | undefined = $state()
-  let fileInput: HTMLInputElement | undefined = $state()
-  /** A route list read from a file, waiting for the user to confirm the import. */
-  let pending = $state<{ name: string; routes: Route[] } | null>(null)
-  let error = $state('')
-  /** After an import: what it said, and the list it replaced, for Undo. */
-  let imported = $state<{ text: string; previous: Route[] } | null>(null)
 
   $effect(() => {
     if (!dialog) return
-    if (open && !dialog.open) {
-      pending = null
-      error = ''
-      imported = null
-      dialog.showModal()
-    } else if (!open && dialog.open) dialog.close()
+    if (open && !dialog.open) dialog.showModal()
+    else if (!open && dialog.open) dialog.close()
   })
 
-  const fmt = new Intl.NumberFormat('en')
-
-  function routesText(routes: readonly Route[]): string {
-    const crags = cragsOf(routes).length
-    return `${fmt.format(crags)} ${crags === 1 ? 'crag' : 'crags'}, ${fmt.format(routes.length)} ${routes.length === 1 ? 'route' : 'routes'}`
-  }
-
-  async function chooseFile(e: Event) {
-    const input = e.currentTarget as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file) return
-    pending = null
-    error = ''
-    imported = null
-    const result = readRoutes(await file.text())
-    if ('error' in result) error = result.error
-    else pending = { name: file.name, routes: result.routes }
-  }
-
-  async function importPending() {
-    if (!pending) return
-    const previous = importRoutes(pending.routes)
-    imported = { text: `Imported ${routesText(pending.routes)}.`, previous }
-    pending = null
+  /** Arrow keys, Home and End move between tabs and select them (automatic activation). */
+  async function onTabKey(e: KeyboardEvent) {
+    const i = categories.findIndex((c) => c.id === tab)
+    const n = categories.length
+    const to =
+      e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1
+    if (to < 0) return
+    e.preventDefault()
+    tab = categories[to].id
     await tick()
-    dialog?.querySelector<HTMLButtonElement>('#routes-undo')?.focus()
-  }
-
-  function undoImport() {
-    if (!imported) return
-    importRoutes(imported.previous)
-    imported = null
+    dialog?.querySelector<HTMLElement>(`#library-tab-${tab}`)?.focus()
   }
 
   async function add(type: ActivityType) {
@@ -116,6 +97,7 @@
       <ul>
         {#each list as x (x.id)}
           {@const label = x.name || 'Untitled exercise'}
+          {@const test = latestAssessment(x.id)}
           <li class="row">
             <input
               id={`exercise-name-${x.id}`}
@@ -162,6 +144,12 @@
                 const n = parseKg(e.currentTarget.value)
                 if (n !== undefined) updateExercise(x.id, { weight: n })
               }}
+              onkeydown={(e) => {
+                // Up / Down step the load by 1 kg (`arrowKg`); the caret stays put.
+                const n = arrowKg(e, e.currentTarget.value)
+                if (isPlainArrow(e)) e.preventDefault()
+                if (n !== undefined) updateExercise(x.id, { weight: n })
+              }}
             />
             <span class="unit" aria-hidden="true">kg</span>
             <button
@@ -172,6 +160,30 @@
             >
               <Icon name="trash" />
             </button>
+            {#if test}
+              {@const date = dateFmt.format(fromISO(test.iso))}
+              <!-- The latest confirmed assessment of this exercise; the date opens its day. -->
+              <p class="assessed">
+                <span>Last assessment: {groupsText(test.entries, kgOnly(test.type))} on</span>
+                <button
+                  type="button"
+                  class="text-btn date"
+                  aria-label={`${label} last assessed ${date}, open day`}
+                  onclick={() => openDay(test.iso)}
+                >
+                  {date}
+                </button>
+              </p>
+              {@const share = percentOf(x.weight, assessedLoad(test.entries))}
+              {#if share !== undefined}
+                <!-- Under the kg field: the default weight as a share of the assessed load. -->
+                <span class="share">
+                  <span class="sr-only">Default weight</span>
+                  {share}%
+                  <span class="sr-only">of the last assessment</span>
+                </span>
+              {/if}
+            {/if}
           </li>
         {/each}
       </ul>
@@ -187,82 +199,39 @@
     <header class="head">
       <div>
         <h2 id="library-title">Exercise library</h2>
-        <p class="sub">
-          Defaults fill in when you add an exercise to a day. Assessments use the same exercises; outdoor climbing
-          uses your route list.
-        </p>
+        <p class="sub">Defaults fill in when you add an exercise to a day. Assessments use the same exercises.</p>
       </div>
       <button type="button" class="icon-btn" aria-label="Close" onclick={() => dialog?.close()}>
         <Icon name="close" />
       </button>
     </header>
 
-    <div class="body">
-      {#each categories as c (c.id)}
-        <section class="category" aria-labelledby={`category-${c.id}`}>
-          <h3 id={`category-${c.id}`}>{c.label}</h3>
-          {#each c.activities as a (a.type)}
-            {@render activityGroup(a)}
-          {/each}
-        </section>
-      {/each}
+    <!-- One tab per training category; the selected one's activities below. -->
+    <div class="tabs-bar">
+      <div class="tabs" role="tablist" aria-label="Exercise library">
+        {#each categories as c (c.id)}
+          {@const selected = c.id === tab}
+          <button
+            type="button"
+            role="tab"
+            class="tab"
+            id={`library-tab-${c.id}`}
+            aria-selected={selected}
+            aria-controls="library-panel"
+            tabindex={selected ? 0 : -1}
+            onclick={() => (tab = c.id)}
+            onkeydown={onTabKey}
+          >
+            {c.label}
+          </button>
+        {/each}
+      </div>
+    </div>
 
-      <section class="category" aria-labelledby="category-routes">
-        <h3 id="category-routes">Climbing</h3>
-        <section class="group" aria-labelledby="group-routes">
-          <div class="group-head">
-            <h4 id="group-routes">
-              <span class="swatch" style:background="var(--color-climb-outdoor)" aria-hidden="true"></span>
-              Outdoor routes
-            </h4>
-            <button type="button" class="text-btn" onclick={() => fileInput?.click()}>Import routes CSV…</button>
-          </div>
-          <input
-            bind:this={fileInput}
-            class="sr-only"
-            type="file"
-            accept="text/csv,.csv"
-            tabindex="-1"
-            aria-hidden="true"
-            onchange={chooseFile}
-          />
-          <p class="empty">
-            {#if log.routes.length}
-              {routesText(log.routes)} to pick from when you log outdoor climbing.
-            {:else}
-              No route list yet. Export the Routes tab of your guidebook spreadsheet as CSV (ID, Crag, Sector, No.,
-              Route, Grade) and import it here. It stays in this browser and in your backups.
-            {/if}
-          </p>
-          <div role="alert">
-            {#if error}
-              <p class="error">{error}</p>
-            {/if}
-          </div>
-          {#if pending}
-            <div class="confirm">
-              <p><strong>{pending.name}</strong> has {routesText(pending.routes)}.</p>
-              {#if log.routes.length}
-                <p>Importing replaces your current list. Logged climbs keep their route, grade and sector.</p>
-              {/if}
-              <div class="actions">
-                <button type="button" class="btn btn-primary" onclick={importPending}>
-                  {log.routes.length ? 'Replace route list' : 'Import routes'}
-                </button>
-                <button type="button" class="btn" onclick={() => (pending = null)}>Cancel</button>
-              </div>
-            </div>
-          {/if}
-          <div role="status">
-            {#if imported}
-              <p class="done">
-                {imported.text}
-                <button type="button" class="text-btn" id="routes-undo" onclick={undoImport}>Undo</button>
-              </p>
-            {/if}
-          </div>
-        </section>
-      </section>
+    <div class="body" id="library-panel" role="tabpanel" aria-labelledby={`library-tab-${category.id}`}>
+      {#each category.activities as a (a.type)}
+        {@render activityGroup(a)}
+      {/each}
     </div>
 
     <footer class="foot">
@@ -273,10 +242,12 @@
 </dialog>
 
 <style>
+  /* A fixed height (capped by the window), so switching tabs never moves the dialog; the list scrolls inside. */
   .library {
     width: min(var(--size-dialog), calc(100vw - 2 * var(--space-4)));
     max-width: none;
-    max-height: calc(100dvh - 2 * var(--space-6));
+    height: min(var(--size-dialog-height), calc(100dvh - 2 * var(--space-6)));
+    max-height: none;
     padding: 0;
     border: 0;
     border-radius: var(--radius-xl);
@@ -308,8 +279,8 @@
 
   .inner {
     display: grid;
-    grid-template-rows: auto 1fr auto;
-    max-height: inherit;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    height: 100%;
   }
 
   .head {
@@ -340,24 +311,16 @@
     overflow-y: auto;
   }
 
-  .category {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
+  /* The tabs (shared segmented style, global.css) under the title, fixed while the list scrolls. */
+  .tabs-bar {
+    padding: 0 var(--space-6) var(--space-4);
   }
 
-  /* Each category below the previous one, set apart by a hairline. */
-  .category + .category {
-    padding-top: var(--space-5);
-    border-top: var(--space-px) solid var(--color-border);
-  }
-
-  h3 {
-    font: var(--font-overline);
-    margin: 0;
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    color: var(--color-text-muted);
+  /* Phone sheet: under the header's hairline, with the sheet's side padding. */
+  @media (max-width: 36rem) {
+    .tabs-bar {
+      padding: var(--space-3) var(--space-4) 0;
+    }
   }
 
   .group {
@@ -403,6 +366,39 @@
     gap: var(--space-2);
   }
 
+  /* Under the row: the latest assessment's values, then its date as a button that opens the day. */
+  .assessed {
+    font: var(--font-caption);
+    grid-column: 1 / 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-1);
+    margin: calc(-1 * var(--space-1)) 0 0;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* In the kg column, beside the assessment line: the default weight as a share of the assessed load. */
+  .share {
+    font: var(--font-caption);
+    grid-column: 4;
+    justify-self: end;
+    margin-top: calc(-1 * var(--space-1));
+    padding-inline-end: var(--space-2);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Caption sized, its label lined up with the text before it (the padding is only for the hover area). */
+  .assessed .date {
+    font: var(--font-caption);
+    margin-inline-start: calc(-1 * var(--space-1));
+    padding-inline: var(--space-1);
+    white-space: nowrap;
+  }
+
   /* Units between the values: only on the phone's two-line rows (the column labels name them elsewhere). */
   .unit {
     display: none;
@@ -427,6 +423,11 @@
     }
     .row .name {
       grid-column: 1 / -1;
+    }
+    /* The share right under the kg field, then the assessment line across the box. */
+    .assessed {
+      grid-column: 1 / -1;
+      order: 1;
     }
     .unit {
       font: var(--font-caption);
@@ -479,41 +480,6 @@
   input:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
     outline-offset: var(--space-0-5);
-  }
-
-  .error {
-    font: var(--font-body-sm);
-    margin: 0;
-    color: var(--color-danger);
-  }
-
-  .confirm {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--color-surface-raised);
-  }
-
-  .confirm p {
-    font: var(--font-body-sm);
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
-
-  .done {
-    font: var(--font-body-sm);
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0;
   }
 
   .empty,

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  arrowKg,
+  assessedLoad,
+  percentOf,
   copyEntries,
   groupEntries,
   groupsText,
@@ -91,7 +94,7 @@ describe('values text', () => {
 
   it('shows only the load for finger strength assessments', () => {
     const split = entry({ sets: 1, reps: 1, hands: { left: { reps: 1, weight: 42.5 }, right: { reps: 1, weight: null } } })
-    expect(valueLines(split, true).map((l) => l.text)).toEqual(['42.5 kg', '–'])
+    expect(valueLines(split, true).map((l) => l.text)).toEqual(['1 × 1 · 42.5 kg', '1 × 1 · –'])
   })
 })
 
@@ -120,5 +123,57 @@ describe('set groups', () => {
 
   it('reads as one line', () => {
     expect(groupsText([a1, a2])).toBe('4 × 4 · 50 kg, then 5 × 5 · 60 kg')
+  })
+})
+
+describe('arrow keys in weight fields', () => {
+  const key = (k: string, mods: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey', boolean>> = {}) => ({
+    key: k,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...mods,
+  })
+
+  it('steps 1 kg up and down, keeping halves and reading commas', () => {
+    expect(arrowKg(key('ArrowUp'), '50')).toBe(51)
+    expect(arrowKg(key('ArrowDown'), '50')).toBe(49)
+    expect(arrowKg(key('ArrowUp'), '42,5')).toBe(43.5)
+    expect(arrowKg(key('ArrowDown'), '0.5')).toBe(0)
+  })
+
+  it('starts an empty field at 1 kg and stays within 0 to 1000 kg', () => {
+    expect(arrowKg(key('ArrowUp'), '')).toBe(1)
+    expect(arrowKg(key('ArrowDown'), '')).toBeUndefined()
+    expect(arrowKg(key('ArrowDown'), '0')).toBeUndefined()
+    expect(arrowKg(key('ArrowUp'), '1000')).toBeUndefined()
+  })
+
+  it('leaves other keys, modified arrows and text that is not a weight alone', () => {
+    expect(arrowKg(key('ArrowLeft'), '50')).toBeUndefined()
+    expect(arrowKg(key('ArrowUp', { metaKey: true }), '50')).toBeUndefined()
+    expect(arrowKg(key('ArrowDown', { shiftKey: true }), '50')).toBeUndefined()
+    expect(arrowKg(key('ArrowUp'), 'abc')).toBeUndefined()
+  })
+})
+
+describe('share of an assessment', () => {
+  it('takes the heaviest set group, the weaker hand when split', () => {
+    expect(assessedLoad([entry({ weight: 25 }), entry({ weight: 30 }), entry({ weight: null })])).toBe(30)
+    const split = entry({ weight: 42.5, hands: { left: { reps: 1, weight: 42.5 }, right: { reps: 1, weight: 44 } } })
+    expect(assessedLoad([split])).toBe(42.5)
+    // One hand against that hand's own load; an assessment not split counts for both hands.
+    expect(assessedLoad([split], 'right')).toBe(44)
+    expect(assessedLoad([entry({ weight: 40 })], 'right')).toBe(40)
+    expect(assessedLoad([entry({ weight: null })])).toBeNull()
+  })
+
+  it('gives a whole percentage of the load', () => {
+    expect(percentOf(34, 42.5)).toBe(80)
+    expect(percentOf(35, 43)).toBe(81)
+    expect(percentOf(null, 42.5)).toBeUndefined()
+    expect(percentOf(30, null)).toBeUndefined()
+    expect(percentOf(30, 0)).toBeUndefined()
   })
 })

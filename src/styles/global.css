@@ -30,6 +30,70 @@ body {
   border: 0;
 }
 
+/* Segmented tabs (ARIA tabs), in the add box and the Exercise library: a recessed track, the selected tab raised on the surface. */
+/* Each tab as wide as its label plus an equal share of the rest, so "Assessment" fits the narrow panel. */
+.tabs {
+  display: flex;
+  gap: var(--space-0-5);
+  padding: var(--space-0-5);
+  border-radius: var(--radius-md);
+  background: var(--color-control);
+}
+
+.tab {
+  font: var(--font-label);
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--size-control-sm);
+  padding: 0 var(--space-1-5);
+  border: var(--space-px) solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+@media (hover: hover) {
+  .tab:hover {
+    background: var(--color-control-hover);
+    color: var(--color-text);
+  }
+}
+
+.tab:active {
+  background: var(--color-control-pressed);
+}
+
+/* Selected: raised, outlined and semibold, so it does not rely on colour alone. */
+.tab[aria-selected='true'] {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+}
+
+.tab:focus-visible {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--space-0-5);
+}
+
+.tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    transition: none;
+  }
+}
+
 /* Shared buttons */
 .btn,
 .icon-btn,
@@ -280,20 +344,6 @@ body {
   }
 }
 
-.panel .list-title {
-  font: var(--font-subheading);
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--color-text);
-}
-
-.panel .list-title .count {
-  font: var(--font-label);
-  color: var(--color-text-muted);
-}
-
 /* Phone: the day header's Today and day arrows. */
 .panel .day-nav {
   display: flex;
@@ -480,7 +530,7 @@ body {
 }
 
 /*
- * Full-screen sheets (phone, below sm): the Cycle, Library, Assessments and Backup dialogs
+ * Full-screen sheets (phone, below sm): the Cycle, Library, Assessments, Backup and Settings dialogs
  * fill the screen. Each dialog keeps its frame (.inner: .head, a scrolling .body, an optional .foot),
  * so the header and footer stay put while the body scrolls. `[open]` outranks the dialogs' own
  * scoped size rules; the safe areas pad the dialog itself.

@@ -1,7 +1,7 @@
 <script lang="ts">
   // One card for both faces of a training: a plan and a logged session.
   // Draft: editable, dashed, with a Confirm action. Confirmed: read-only summary.
-  import { ACTIVITY_LABEL, CATEGORY_LABEL, hasRoutes, kgOnly, OPTION_LABEL, type ActivityType } from '../lib/activities'
+  import { ACTIVITY_LABEL, CATEGORY_LABEL, GROUP_OF, hasRoutes, kgOnly, OPTION_LABEL, type ActivityType } from '../lib/activities'
   import {
     addClimb,
     addEntry,
@@ -64,7 +64,13 @@
   const what = $derived(owner.kind === 'plan' ? 'planned' : 'logged')
   const entries = $derived(entriesOf(owner))
   const options = $derived(exercisesFor(type))
-  /** Finger strength assessments show only the load (1 × 1). */
+  /**
+   * Training and assessment cards: no marker, a short overline title in the activity colour,
+   * "TRAINING" or "ASSESSMENT" (the colour and the exercises say which; the card's accessible
+   * name says it in full), and the values in the text colour. Climbing keeps marker and name.
+   */
+  const kind = $derived(GROUP_OF[type] === 'assessment' ? 'Assessment' : GROUP_OF[type] === 'training' ? 'Training' : '')
+  /** Finger strength assessments are a 1 rep max: 1 × 1 and the load. */
   const loadOnly = $derived(kgOnly(type))
   /** Outdoor climbing logs: the crag and routes climbed (plans have none). */
   const session = $derived(owner.kind === 'session' && hasRoutes(type) ? sessionsOn(owner.iso).find((x) => x.id === owner.id) : undefined)
@@ -77,6 +83,7 @@
   class="card"
   class:draft
   class:embedded
+  class:kinded={!!kind && !embedded}
   data-card={owner.id}
   style:--accent={`var(--color-${type})`}
   aria-label={`${label}, ${status ? status.toLowerCase() : draft ? 'not confirmed' : what}`}
@@ -93,9 +100,9 @@
         {#if status}<span class="status">{status}</span>{/if}
       </p>
     {:else}
-      <span class="marker small" class:solid aria-hidden="true"></span>
-      <p class="title">
-        {label}
+      {#if !kind}<span class="marker small" class:solid aria-hidden="true"></span>{/if}
+      <p class="title" class:kind={!!kind}>
+        {kind || label}
         {#if status}<span class="status">{status}</span>{/if}
       </p>
     {/if}
@@ -221,6 +228,20 @@
   .card.draft {
     border-style: dashed;
     border-color: var(--color-border-strong);
+  }
+
+  /* "TRAINING" / "ASSESSMENT" in place of the title. */
+  .title.kind {
+    font: var(--font-overline);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  /* The values read as the point of the card. */
+  .card.kinded .numbers {
+    color: var(--color-text);
+    font-weight: var(--weight-semibold);
   }
 
   /* Inside the add box: no frame; Back above it marks the draft being written. */

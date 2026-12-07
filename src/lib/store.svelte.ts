@@ -1,7 +1,7 @@
 // All app data and every action that changes it. Components never touch
 // localStorage directly; each action saves after it mutates.
 
-import { ACTIVITY_TYPES, hasRoutes, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
+import { ACTIVITY_TYPES, GROUP_OF, hasRoutes, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
 import {
   copyEntries,
   entryFrom,
@@ -545,8 +545,13 @@ export function confirmSession(iso: string, id: string): WeightChange[] {
   delete s.draft
   if (hasRoutes(s.type)) consolidate(iso, s.type)
   // Finger strength assessments list every lift: the ones left without a load were not tested.
+  // A 1 rep max has no RPE (older drafts may carry one).
   if (kgOnly(s.type) && s.exercises) {
     s.exercises = s.exercises.filter((e) => e.weight !== null)
+    for (const e of s.exercises) {
+      delete e.rpe
+      if (e.hands) for (const h of Object.values(e.hands)) delete h.rpe
+    }
     if (!s.exercises.length) delete s.exercises
   }
   const changes = applyAssessment(iso, s)
@@ -1062,6 +1067,26 @@ export function resultsFor(type: ActivityType): { iso: string; session: Session 
     }
   }
   return out
+}
+
+/**
+ * Latest confirmed assessment that tested a library exercise (on or before `until`
+ * when given): its day, assessment type and that exercise's entries there (each set
+ * group; per hand when split). Undefined when it was never assessed.
+ */
+export function latestAssessment(
+  exerciseId: string,
+  until?: string,
+): { iso: string; type: ActivityType; entries: ExerciseEntry[] } | undefined {
+  for (const iso of Object.keys(log.days).sort().reverse()) {
+    if (until && iso > until) continue
+    for (const s of [...log.days[iso]].reverse()) {
+      if (s.draft || GROUP_OF[s.type] !== 'assessment') continue
+      const entries = s.exercises?.filter((e) => e.exerciseId === exerciseId) ?? []
+      if (entries.length) return { iso, type: s.type, entries }
+    }
+  }
+  return undefined
 }
 
 // Bulk plan and log (several days picked at once)

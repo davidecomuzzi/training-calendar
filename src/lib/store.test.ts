@@ -41,6 +41,7 @@ import {
   removeAdded,
   lastEntryBefore,
   lastEntriesBefore,
+  latestAssessment,
   removeEntry,
   restoreWeights,
   resultsFor,
@@ -385,6 +386,19 @@ describe('assessments', () => {
     expect(entriesOf(o).map((e) => e.exerciseId)).toEqual([talon.id])
     expect(changes.map((c) => c.id)).toEqual([talon.id])
     // Leave the shared store as it was for the other tests.
+    restoreWeights(changes)
+    removeSession(iso, o.id)
+  })
+
+  it('drop any RPE from a 1 rep max when confirmed', () => {
+    const [halfCrimp] = exercisesFor('strength')
+    const iso = '2040-02-03'
+    const o = { kind: 'session' as const, iso, id: addSession(iso, 'assess-strength', { draft: true }) }
+    addMissingEntries(o)
+    updateEntry(o, entriesOf(o).find((e) => e.exerciseId === halfCrimp.id)!.id, { weight: 50, rpe: 9 })
+    const changes = confirmSession(iso, o.id)
+    expect(entriesOf(o)[0].weight).toBe(50)
+    expect(entriesOf(o)[0].rpe).toBeUndefined()
     restoreWeights(changes)
     removeSession(iso, o.id)
   })
@@ -850,5 +864,36 @@ describe('set groups', () => {
     ])
     removePlan('2034-02-06', plan)
     removeSession('2034-02-03', owner.id)
+  })
+})
+
+describe('latest assessment of an exercise', () => {
+  it('is the newest confirmed assessment with it, ignoring drafts and training', () => {
+    const x = addExercise('cond-strength')
+    expect(latestAssessment(x)).toBeUndefined()
+
+    const older = { kind: 'session' as const, iso: '2035-03-01', id: addSession('2035-03-01', 'assess-cond-strength') }
+    updateEntry(older, addEntry(older, x)!, { sets: 1, reps: 5, weight: 20 })
+    const newer = { kind: 'session' as const, iso: '2035-03-10', id: addSession('2035-03-10', 'assess-cond-strength') }
+    const first = addEntry(newer, x)!
+    updateEntry(newer, first, { sets: 1, reps: 5, weight: 25 })
+    updateEntry(newer, addSetGroup(newer, first)!, { reps: 3, weight: 30 })
+    // A later training session and a later draft assessment do not count.
+    const train = { kind: 'session' as const, iso: '2035-03-12', id: addSession('2035-03-12', 'cond-strength') }
+    addEntry(train, x)
+    const draft = { kind: 'session' as const, iso: '2035-03-14', id: addSession('2035-03-14', 'assess-cond-strength', { draft: true }) }
+    addEntry(draft, x)
+
+    const latest = latestAssessment(x)!
+    expect([latest.iso, latest.type]).toEqual(['2035-03-10', 'assess-cond-strength'])
+    expect(latest.entries.map((e) => [e.reps, e.weight])).toEqual([
+      [5, 25],
+      [3, 30],
+    ])
+    // As of a day: the assessment that day counts, later ones do not.
+    expect(latestAssessment(x, '2035-03-09')?.iso).toBe('2035-03-01')
+    expect(latestAssessment(x, '2035-03-10')?.iso).toBe('2035-03-10')
+    expect(latestAssessment(x, '2035-02-28')).toBeUndefined()
+    removeExercise(x)
   })
 })

@@ -360,10 +360,9 @@
 {/snippet}
 
 {#snippet loggedList()}
-  <!-- The day's logged sessions under their own title, apart from the add box above. -->
+  <!-- The day's logged sessions, straight under the Logging title (no list title of their own). -->
   {#if otherLogs.length}
-    <div class="card-list" role="group" aria-labelledby="logged-title">
-      <h4 class="list-title" id="logged-title">Logged <span class="count">{otherLogs.length}</span></h4>
+    <div class="card-list">
       {#each otherLogs as x (x.id)}
         {@render sessionCard(x, false)}
       {/each}
@@ -376,8 +375,7 @@
   <section class="section" aria-labelledby="planning-title">
     <h3 class="section-title" id="planning-title">Planning</h3>
     {#if planningPlans.length}
-      <div class="card-list" role="group" aria-labelledby="planned-title">
-        <h4 class="list-title" id="planned-title">Planned <span class="count">{planningPlans.length}</span></h4>
+      <div class="card-list">
         {#each planningPlans as p (p.id)}
           {@render planCard(p, false)}
         {/each}

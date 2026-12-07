@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Name = 'chevron-left' | 'chevron-right' | 'chevron-down' | 'plus' | 'arrow-left' | 'close' | 'trash' | 'more'
+  type Name = 'chevron-left' | 'chevron-right' | 'chevron-down' | 'plus' | 'arrow-left' | 'close' | 'trash' | 'more' | 'settings'
 
   let { name }: { name: Name } = $props()
 
@@ -12,6 +12,8 @@
     close: 'M6 6l12 12M18 6L6 18',
     trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',
     more: 'M5 12h.01M12 12h.01M19 12h.01',
+    // A gear: eight teeth around a ring, a round hole in the middle.
+    settings: 'M10.14 5.05L10.51 2.62L13.49 2.62L13.86 5.05A7.2 7.2 0 0 1 15.60 5.76L17.58 4.31L19.69 6.42L18.24 8.40A7.2 7.2 0 0 1 18.95 10.14L21.38 10.51L21.38 13.49L18.95 13.86A7.2 7.2 0 0 1 18.24 15.60L19.69 17.58L17.58 19.69L15.60 18.24A7.2 7.2 0 0 1 13.86 18.95L13.49 21.38L10.51 21.38L10.14 18.95A7.2 7.2 0 0 1 8.40 18.24L6.42 19.69L4.31 17.58L5.76 15.60A7.2 7.2 0 0 1 5.05 13.86L2.62 13.49L2.62 10.51L5.05 10.14A7.2 7.2 0 0 1 5.76 8.40L4.31 6.42L6.42 4.31L8.40 5.76A7.2 7.2 0 0 1 10.14 5.05ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   }
 </script>
 

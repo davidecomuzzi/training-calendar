@@ -12,6 +12,7 @@
   import MonthGrid from './components/MonthGrid.svelte'
   import MoreSheet, { type MoreAction } from './components/MoreSheet.svelte'
   import SelectionBar from './components/SelectionBar.svelte'
+  import SettingsDialog from './components/SettingsDialog.svelte'
   import YearGrid from './components/YearGrid.svelte'
   import { addDays, dayOf, todayISO } from './lib/dates'
   import { countPlans, removePlansOn, replaceData, restorePlans, type Backup } from './lib/store.svelte'
@@ -28,6 +29,7 @@
   let library = $state(false)
   let assessments = $state(false)
   let backup = $state(false)
+  let settings = $state(false)
   let grid: ReturnType<typeof YearGrid> | undefined = $state()
 
   /** Phone layout below the sm breakpoint (tokens: primitive.breakpoint.sm; same query as the CSS). */
@@ -62,7 +64,7 @@
       view = 'month'
     } else if (action === 'library') library = true
     else if (action === 'assessments') assessments = true
-    else backup = true
+    else settings = true
   }
 
   /** From the phone's year view: show that month, on the shown day if it is there, else today, else the 1st. */
@@ -190,6 +192,15 @@
     showUndo(() => replaceData(previous), text)
   }
 
+  /** Backup opens from Settings, which is closed by then: focus would fall to the page, so put
+      it back on the button that opens Settings (the gear, or More on a phone). */
+  async function backupClosed() {
+    backup = false
+    await tick()
+    if (document.activeElement && document.activeElement !== document.body) return
+    document.querySelector<HTMLButtonElement>('button.settings, button.more')?.focus()
+  }
+
   // Dropbox sync: on start, show the Backup dialog when sign-in failed or a copy must be chosen.
   onMount(() => {
     void startSync().then(() => {
@@ -199,7 +210,7 @@
 
   const syncAlert = $derived(sync.status === 'conflict' || sync.status === 'error')
 
-  /** Short sync state on the Backup button, while connected. */
+  /** Short sync state for Settings (its Backup row, the More sheet's Settings row), while connected. */
   const syncLabel = $derived.by(() => {
     if (!sync.connected) return ''
     switch (sync.status) {
@@ -320,19 +331,22 @@
         </button>
         <button type="button" class="btn" onclick={() => (library = true)}>Exercise library</button>
         <button type="button" class="btn assessments" onclick={() => (assessments = true)}>Assessments</button>
-        <button type="button" class="btn" onclick={() => (backup = true)}>
-          Backup
-          {#if syncLabel}
-            <span class="sync-state" class:alert={syncAlert}>
-              · {syncLabel}
-            </span>
-          {/if}
-        </button>
         <button type="button" class="btn btn-primary plan-cycle" onclick={() => (planning = true)}>
           Plan training cycle
         </button>
       </div>
     </div>
+    <!-- Top right corner, level with the buttons. Backup lives in Settings, so a sync problem shows here. -->
+    <button
+      type="button"
+      class="icon-btn settings"
+      aria-label={syncAlert ? `Settings, ${syncLabel.toLowerCase()}` : 'Settings'}
+      aria-haspopup="dialog"
+      onclick={() => (settings = true)}
+    >
+      <Icon name="settings" />
+      {#if syncAlert}<span class="alert-dot" aria-hidden="true"></span>{/if}
+    </button>
 
   </header>
 
@@ -383,10 +397,11 @@
 {/if}
 
 <CycleDialog open={planning} onclose={() => (planning = false)} onapplied={cycleApplied} />
-<LibraryDialog open={library} onclose={() => (library = false)} />
+<LibraryDialog open={library} onclose={() => (library = false)} onopenday={showDay} />
 <AssessmentsDialog open={assessments} onclose={() => (assessments = false)} onopenday={showDay} />
 <MoreSheet open={more} {syncLabel} {syncAlert} onclose={() => (more = false)} onpick={moreAction} />
-<BackupDialog open={backup} onclose={() => (backup = false)} onrestored={restored} />
+<BackupDialog open={backup} onclose={backupClosed} onrestored={restored} />
+<SettingsDialog open={settings} {syncLabel} {syncAlert} onclose={() => (settings = false)} onbackup={() => (backup = true)} />
 
 <style>
   /* Year view on the left, day panel always visible on the right. */
@@ -447,14 +462,6 @@
 
   .main {
     min-height: 0;
-  }
-
-  .sync-state {
-    color: var(--color-text-muted);
-  }
-
-  .sync-state.alert {
-    color: var(--color-danger);
   }
 
   .toast {
@@ -563,7 +570,8 @@
     padding-inline: var(--space-3);
   }
 
-  .more {
+  .more,
+  .settings {
     position: relative;
   }
 

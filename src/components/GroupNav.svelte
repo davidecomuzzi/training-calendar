@@ -88,63 +88,7 @@
 </div>
 
 <style>
-  /* Segmented tabs: a recessed track, the selected tab raised on the surface. */
-  /* Each tab as wide as its label plus an equal share of the rest, so "Assessment" fits the narrow panel. */
-  .tabs {
-    display: flex;
-    gap: var(--space-0-5);
-    padding: var(--space-0-5);
-    border-radius: var(--radius-md);
-    background: var(--color-control);
-  }
-
-  .tab {
-    font: var(--font-label);
-    flex: 1 1 auto;
-    min-width: 0;
-    height: var(--size-control-sm);
-    padding: 0 var(--space-1-5);
-    border: var(--space-px) solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    cursor: pointer;
-    transition:
-      background var(--dur-fast) var(--ease-standard),
-      color var(--dur-fast) var(--ease-standard);
-  }
-
-  @media (hover: hover) {
-    .tab:hover {
-      background: var(--color-control-hover);
-      color: var(--color-text);
-    }
-  }
-
-  .tab:active {
-    background: var(--color-control-pressed);
-  }
-
-  /* Selected: raised, outlined and semibold, so it does not rely on colour alone. */
-  .tab[aria-selected='true'] {
-    border-color: var(--color-border-strong);
-    background: var(--color-surface);
-    color: var(--color-text);
-    font-weight: var(--weight-semibold);
-  }
-
-  .tab:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: var(--space-0-5);
-  }
-
-  .tab:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
+  /* The segmented tabs (`.tabs`, `.tab`) are shared: see global.css. */
 
   .tab-panel {
     display: flex;
@@ -165,9 +109,4 @@
     margin-inline-start: calc(-1 * var(--space-2));
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .tab {
-      transition: none;
-    }
-  }
 </style>

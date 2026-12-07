@@ -1,8 +1,11 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { kgOnly, perHand, type ActivityType } from '../lib/activities'
+  import { GROUP_OF, kgOnly, perHand, type ActivityType } from '../lib/activities'
   import {
+    arrowKg,
+    assessedLoad,
     groupEntries,
+    isPlainArrow,
     groupsText,
     HAND_LABEL,
     HANDS,
@@ -10,6 +13,7 @@
     parseCount,
     parseKg,
     parseRpe,
+    percentOf,
     setHand,
     splitHands,
     valuesText,
@@ -19,7 +23,7 @@
     type ExerciseEntry,
     type Hand,
   } from '../lib/exercises'
-  import { entryName, exerciseType, lastEntriesBefore } from '../lib/store.svelte'
+  import { entryName, exerciseType, lastEntriesBefore, latestAssessment } from '../lib/store.svelte'
   import Icon from './Icon.svelte'
 
   interface Props {
@@ -61,10 +65,11 @@
 
   /**
    * Finger exercises: name on its own row with a "Per hand" toggle, values below it
-   * (one row, or a Left and a Right row). Logs also get an optional RPE.
+   * (one row, or a Left and a Right row). Logs also get an optional RPE, except a
+   * 1 rep max (finger strength assessment), which is a single all-out lift.
    */
   const stacked = $derived(editable && !!type && perHand(type))
-  const rated = $derived(stacked && !planned)
+  const rated = $derived(stacked && !planned && !loadOnly)
 
   /** Value rows of a stacked entry: one for both hands, or one per hand. */
   function rowsOf(e: ExerciseEntry): { hand?: Hand; reps: number; weight: number | null; rpe?: number }[] {
@@ -111,6 +116,20 @@
     return gains.size ? [...gains].map((n) => `+${n} kg`).join(', ') : undefined
   }
 
+  /** Training logs and plans: the exercise's latest assessment as of this day, for the share under each kg. */
+  function assessmentOf(g: EntryGroup) {
+    if (!before || !type || GROUP_OF[type] !== 'training') return undefined
+    return latestAssessment(g.exerciseId, before)
+  }
+
+  /** A load as a whole percentage of the assessed one (that hand's own when per hand). */
+  function shareOf(test: ReturnType<typeof assessmentOf>, weight: number | null, hand?: Hand): number | undefined {
+    return test ? percentOf(weight, assessedLoad(test.entries, hand)) : undefined
+  }
+
+  /** The kg field's descriptions: the Last line and the share under it, when shown. */
+  const describe = (...ids: (string | undefined | false)[]) => ids.filter(Boolean).join(' ') || undefined
+
   let root: HTMLElement | undefined = $state()
 
   /** One value of an entry, or of one hand when it is logged per hand. */
@@ -134,6 +153,15 @@
     const n = parseKg(value)
     bad[key(e, 'kg', hand)] = n === undefined
     if (n !== undefined) update(e, hand, { weight: n })
+  }
+
+  /** Up / Down in a kg field step the load (`arrowKg`); the caret stays put. */
+  function stepWeight(ev: KeyboardEvent & { currentTarget: HTMLInputElement }, e: ExerciseEntry, hand?: Hand) {
+    const n = arrowKg(ev, ev.currentTarget.value)
+    if (isPlainArrow(ev)) ev.preventDefault()
+    if (n === undefined) return
+    bad[key(e, 'kg', hand)] = false
+    update(e, hand, { weight: n })
   }
 
   function setRpe(e: ExerciseEntry, hand: Hand | undefined, value: string) {
@@ -238,6 +266,7 @@
         {@const gain = gainText(g, prev)}
         {@const describedBy = last ? `last-${g.entries[0].id}` : undefined}
         {@const several = g.entries.length > 1}
+        {@const test = assessmentOf(g)}
         <li class="entry stacked">
           <div class="title-row">
             <span class="name">{name}</span>
@@ -275,8 +304,14 @@
               {/if}
               <div class="rows">
                 {#each rowsOf(e) as row (row.hand ?? 'both')}
-                  <div class="value-row">
-                    {#if !loadOnly}
+                  {@const share = shareOf(test, row.weight, row.hand)}
+                  {@const shareId = share !== undefined && `share-${e.id}-${row.hand ?? 'both'}`}
+                  <div class="value-row" class:has-share={share !== undefined}>
+                    {#if loadOnly}
+                      <!-- A 1 rep max: sets and reps are fixed, so they are shown, not edited. -->
+                      <span class="max-label">1 rep max</span>
+                      <span class="unit fixed">1 × 1</span>
+                    {:else}
                       <input
                         type="number"
                         class="short"
@@ -308,13 +343,18 @@
                         inputmode="decimal"
                         autocomplete="off"
                         placeholder="–"
-                        aria-label={fieldLabel(label, row.hand, 'weight in kg')}
-                        aria-describedby={describedBy}
+                        aria-label={fieldLabel(label, row.hand, loadOnly ? '1 rep max in kg' : 'weight in kg')}
+                        aria-describedby={describe(describedBy, shareId)}
                         value={row.weight ?? ''}
                         aria-invalid={bad[key(e, 'kg', row.hand)] || undefined}
                         oninput={(ev) => setWeight(e, row.hand, ev.currentTarget.value)}
+                        onkeydown={(ev) => stepWeight(ev, e, row.hand)}
                       />
                       <span class="unit" aria-hidden="true">kg</span>
+                      {#if shareId}
+                        <!-- Under the kg field: this load as a share of the latest assessment. -->
+                        <span class="share" id={shareId}>{share}%<span class="sr-only"> of the last assessment</span></span>
+                      {/if}
                     </span>
                     <!-- After the load, so the fields stay put when Per hand is switched; RPE stays at the right edge. -->
                     {#if row.hand}
@@ -349,7 +389,7 @@
     </ul>
   {:else if entries.length}
     <div class="cols" class:load-only={loadOnly} aria-hidden="true">
-      <span>Exercise</span>
+      <span class="col-name">Exercise</span>
       {#if !loadOnly}
         <span>Sets</span>
         <span></span>
@@ -365,9 +405,12 @@
         {@const last = lastText(prev)}
         {@const gain = gainText(g, prev)}
         {@const describedBy = last ? `last-${g.entries[0].id}` : undefined}
+        {@const test = assessmentOf(g)}
         <li class="entry" class:load-only={loadOnly}>
           {#each g.entries as e, i (e.id)}
             {@const label = groupName(name, g, i)}
+            {@const share = shareOf(test, e.weight)}
+            {@const shareId = share !== undefined && `share-${e.id}-both`}
             <!-- One grid row per set group; the name only on the first. -->
             <div class="grid-row" data-entry={e.id}>
               <span class="name">{i === 0 ? name : ''}</span>
@@ -400,10 +443,11 @@
                 autocomplete="off"
                 placeholder="–"
                 aria-label={`${label} weight in kg ${context}`}
-                aria-describedby={describedBy}
+                aria-describedby={describe(describedBy, shareId)}
                 value={e.weight ?? ''}
                 aria-invalid={bad[key(e, 'kg')] || undefined}
                 oninput={(ev) => setWeight(e, undefined, ev.currentTarget.value)}
+                onkeydown={(ev) => stepWeight(ev, e)}
               />
               <button
                 type="button"
@@ -413,6 +457,10 @@
               >
                 <Icon name="trash" />
               </button>
+              {#if shareId}
+                <!-- Its own grid row, in the kg column: this load as a share of the latest assessment. -->
+                <span class="share grid-share" id={shareId}>{share}%<span class="sr-only"> of the last assessment</span></span>
+              {/if}
             </div>
           {/each}
           {#if grouped}
@@ -448,6 +496,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+    container-type: inline-size;
   }
 
   .cols,
@@ -463,8 +512,49 @@
     display: contents;
   }
 
+  /* Each group starts a new grid row, also after a share placed in the kg column. */
+  .grid-row > .name {
+    grid-column: 1;
+  }
+
   .wide {
     grid-column: 1 / -1;
+  }
+
+  /*
+   * Column layout in a narrow list (a framed card in the side panel, a phone): the
+   * fields take their full width and the name moves to a line of its own above them,
+   * so it is never squeezed to a few letters. Above 20rem the name keeps at least a
+   * short word's width beside the fields.
+   */
+  @container (max-width: 20rem) {
+    .cols:not(.load-only),
+    .entry:not(.load-only):not(.pick):not(.stacked) {
+      grid-template-columns:
+        var(--size-num-input) auto var(--size-num-input) var(--size-num-input-wide)
+        1fr var(--size-control-sm);
+    }
+
+    .cols:not(.load-only) .col-name {
+      display: none;
+    }
+
+    .entry:not(.load-only) .grid-row > .name {
+      grid-column: 1 / -1;
+    }
+
+    /* Later set groups have no name: their fields start the row. */
+    .entry:not(.load-only) .grid-row > .name:empty {
+      display: none;
+    }
+
+    .entry:not(.load-only) .grid-row > input:first-of-type {
+      grid-column: 1;
+    }
+
+    .entry:not(.load-only) .grid-share {
+      grid-column: 4;
+    }
   }
 
   /* Pick-only (cycle pattern): name, values as text, remove. */
@@ -548,6 +638,37 @@
     min-width: 0;
   }
 
+  /* The share sits under the kg field (out of the flow, so the row's fields stay centred); the row makes room for it. */
+  .field {
+    position: relative;
+  }
+
+  .value-row.has-share {
+    padding-bottom: var(--space-4);
+  }
+
+  .share {
+    font: var(--font-caption);
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .field .share {
+    position: absolute;
+    top: calc(100% + var(--space-0-5));
+    left: 0;
+    width: var(--size-num-input);
+    text-align: center;
+  }
+
+  /* Column layout: a row of its own under the kg field. */
+  .grid-share {
+    grid-column: 5;
+    margin-top: calc(-1 * var(--space-1));
+    text-align: center;
+  }
+
   /* RPE sits at the row's right edge, apart from sets, reps and kg. */
   .field.rpe {
     margin-inline-start: auto;
@@ -565,6 +686,16 @@
     font: var(--font-caption);
     flex: none;
     color: var(--color-text-muted);
+  }
+
+  /* 1 rep max: the name of the value, then the fixed 1 × 1 before the kg field. */
+  .max-label {
+    font: var(--font-label);
+    flex: none;
+  }
+
+  .unit.fixed {
+    margin-inline: var(--space-1) var(--space-2);
   }
 
   /* "L" / "R" after the kg, a little apart from its unit and in the text colour so it reads as the hand. */

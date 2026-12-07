@@ -34,6 +34,11 @@ PAIRS = [
         (a, "surface", 3.0, f"{a} marker on panel"),
     )
 ] + [
+    # Training and assessment cards are titled ("Training strength", "Assessment") in the activity colour.
+    (a, "surface-raised", 4.5, f"card title in {a}")
+    for a in ACTIVITY_TOKENS
+    if a.startswith("assess-") or a in ("strength", "endurance", "cond-strength", "cond-endurance")
+] + [
     ("danger", "surface", 4.5, "remove button text"),
     ("success", "surface", 4.5, "weight step on plan"),
     ("success", "surface-raised", 4.5, "weight step on raised card"),

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type MoreAction = 'cycle' | 'select' | 'library' | 'assessments' | 'backup'
+  export type MoreAction = 'cycle' | 'select' | 'library' | 'assessments' | 'settings'
 </script>
 
 <script lang="ts">
@@ -7,7 +7,7 @@
 
   interface Props {
     open: boolean
-    /** Short sync state for the Backup row ("Synced"), empty when not connected. */
+    /** Short sync state for the Settings row ("Synced"), empty when not connected; Backup is in Settings. */
     syncLabel: string
     /** Sync needs the user (a conflict or an error). */
     syncAlert: boolean
@@ -50,8 +50,8 @@
     <li><button type="button" class="btn row" onclick={() => pick('library')}>Exercise library</button></li>
     <li><button type="button" class="btn row" onclick={() => pick('assessments')}>Assessments</button></li>
     <li>
-      <button type="button" class="btn row" onclick={() => pick('backup')}>
-        Backup
+      <button type="button" class="btn row" onclick={() => pick('settings')}>
+        Settings
         {#if syncLabel}
           <span class="sync-state" class:alert={syncAlert}>· {syncLabel}</span>
         {/if}

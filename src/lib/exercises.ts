@@ -131,12 +131,14 @@ export interface ValuesLine {
 
 /**
  * Values as text, e.g. "3 × 5 · 30 kg · RPE 8", one line per hand when logged per
- * hand. `loadOnly` (finger strength assessments) shows only the load: "42.5 kg".
+ * hand. `loadOnly` (finger strength assessments, a 1 rep max) shows the fixed 1 × 1 and the load,
+ * never an RPE: "1 × 1 · 42.5 kg".
  */
 export function valueLines(e: ExerciseEntry, loadOnly = false): ValuesLine[] {
   const text = (reps: number, weight: number | null, rpe?: number) => {
     const kg = weight !== null ? `${weight} kg` : undefined
-    const parts = loadOnly ? [kg ?? '–'] : [`${e.sets} × ${reps}`, kg]
+    if (loadOnly) return `1 × 1 · ${kg ?? '–'}`
+    const parts = [`${e.sets} × ${reps}`, kg]
     if (rpe !== undefined) parts.push(`RPE ${rpe}`)
     return parts.filter(Boolean).join(' · ')
   }
@@ -164,6 +166,34 @@ export function parseKg(value: string): number | null | undefined {
   if (value.trim() === '') return null
   const n = Number(value.replace(',', '.'))
   return Number.isFinite(n) && n >= 0 && n <= 1000 ? n : undefined
+}
+
+/** Change in kg for one press of Up or Down in a weight field. */
+export const KG_ARROW_STEP = 1
+
+type ArrowKey = Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>
+
+/**
+ * Up or Down with no modifier: it steps a weight field (the field cancels its default,
+ * which moves the caret). With Shift, Alt, Ctrl or Cmd it keeps its usual text editing.
+ */
+export function isPlainArrow(ev: ArrowKey): boolean {
+  return (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') && !ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey
+}
+
+/**
+ * New weight after a plain Up or Down (`isPlainArrow`) in a weight field holding
+ * `value`: Up adds `KG_ARROW_STEP`, Down takes it off (never below 0 or above 1000 kg).
+ * Empty counts as 0. Undefined for other keys, text that is not a weight, or when
+ * nothing would change (Down on empty or 0).
+ */
+export function arrowKg(ev: ArrowKey, value: string): number | undefined {
+  const kg = parseKg(value)
+  if (!isPlainArrow(ev) || kg === undefined) return undefined
+  const dir = ev.key === 'ArrowUp' ? 1 : -1
+  const from = kg ?? 0
+  const to = Math.min(1000, Math.max(0, Math.round((from + dir * KG_ARROW_STEP) * 100) / 100))
+  return to === from ? undefined : to
 }
 
 /** RPE from 1 to 10 in half steps. */
@@ -196,6 +226,21 @@ export function groupEntries(list: readonly ExerciseEntry[]): EntryGroup[] {
     else out.push({ exerciseId: e.exerciseId, entries: [e] })
   }
   return out
+}
+
+/**
+ * The load an assessment reached: the heaviest of its set groups. Per hand, each
+ * group counts its weaker hand (as `weight` mirrors it), or `hand`'s own load when
+ * given. Null when none has a load.
+ */
+export function assessedLoad(list: readonly ExerciseEntry[], hand?: Hand): number | null {
+  const loads = list.map((e) => (hand && e.hands ? e.hands[hand].weight : e.weight)).filter((w): w is number => w !== null)
+  return loads.length ? Math.max(...loads) : null
+}
+
+/** `kg` as a whole percentage of `load`, e.g. 34 of 42.5 is 80; undefined without both (or a zero load). */
+export function percentOf(kg: number | null, load: number | null): number | undefined {
+  return kg === null || !load ? undefined : Math.round((kg / load) * 100)
 }
 
 /** One-line text of several set groups, e.g. "4 × 4 · 50 kg, then 5 × 5 · 60 kg". */
