@@ -55,7 +55,12 @@
 
   function moreAction(action: MoreAction) {
     if (action === 'cycle') planning = true
-    else if (action === 'library') library = true
+    else if (action === 'select') {
+      // Pick by tapping; the month view is where days can be picked.
+      selecting = true
+      anchor = null
+      view = 'month'
+    } else if (action === 'library') library = true
     else if (action === 'assessments') assessments = true
     else backup = true
   }
@@ -121,6 +126,18 @@
       picked.add(iso)
     }
     anchor = iso
+  }
+
+  /** Long press on a phone: starts selecting with that day, or picks the range up to it. */
+  function pressDay(iso: string) {
+    if (!selecting) {
+      selecting = true
+      picked.clear()
+      picked.add(iso)
+      anchor = iso
+      return
+    }
+    pick(iso, !!anchor)
   }
 
   function clearPicked() {
@@ -217,7 +234,7 @@
 
 {#if phone.current}
 <!-- Phone: a top bar over one month and the day below it, or over the whole year. -->
-<div class="phone">
+<div class="phone" class:selecting>
   <header class="topbar">
     <button
       type="button"
@@ -237,6 +254,7 @@
       <Icon name="chevron-right" />
     </button>
     <span class="spacer"></span>
+    {#if !selecting}
     <button
       type="button"
       class="text-btn view-switch"
@@ -245,6 +263,7 @@
     >
       {view === 'month' ? 'Year' : 'Month'}
     </button>
+    {/if}
     <button
       type="button"
       class="icon-btn more"
@@ -271,6 +290,7 @@
         onpick={pick}
         onshow={showMonthOf}
         onswipe={shiftMonth}
+        onlongpress={pressDay}
       />
     </main>
     {#if selecting}
@@ -343,7 +363,13 @@
 <svelte:window onkeydown={onWindowKey} />
 
 {#if selecting}
-  <SelectionBar {picked} ondelete={deletePlanned} onclear={clearPicked} ondone={stopSelecting} />
+  <SelectionBar
+    {picked}
+    ondelete={deletePlanned}
+    onclear={clearPicked}
+    ondone={stopSelecting}
+    hint={phone.current ? 'tap days, or long-press for a range' : undefined}
+  />
 {/if}
 
 {#if undo}
@@ -564,6 +590,18 @@
 
   .phone-year {
     padding: var(--space-2) var(--space-4) var(--space-8);
+  }
+
+  /* Room at the bottom for the docked selection bar. */
+  .phone.selecting {
+    padding-bottom: calc(var(--size-selection-bar) + env(safe-area-inset-bottom));
+  }
+
+  /* The toast sits above the docked selection bar. */
+  @media (max-width: 36rem) {
+    .toast:not(.alone) {
+      bottom: calc(var(--size-selection-bar) + env(safe-area-inset-bottom) + var(--space-3));
+    }
   }
 
   /* The day panel fills the rest of the screen below the month. */

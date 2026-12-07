@@ -35,7 +35,7 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 - `src/lib/plan.ts`: pure cycle expansion (pattern + start + repeats to planned days). Tested in `plan.test.ts`; store behaviour in `store.test.ts`.
 - `src/lib/store.svelte.ts`: all data and every action (sessions and plans); each action saves. Components never touch localStorage.
 - `src/components/YearGrid.svelte`: year overview, keyboard navigation.
-- `src/components/MonthGrid.svelte`: phone month view (below `sm`, chosen in `App.svelte` with `MediaQuery`): one month of day cells, arrows cross months, horizontal swipe changes month; the day panel sits below it with a sticky header (Today, day arrows via `onstep`).
+- `src/components/MonthGrid.svelte`: phone month view (below `sm`, chosen in `App.svelte` with `MediaQuery`): one month of day cells, arrows cross months, horizontal swipe changes month, long press starts a selection or picks a range (`pressDay` in `App.svelte`; "Select days" in More starts one too); the day panel sits below it with a sticky header (Today, day arrows via `onstep`).
 - `src/components/MiniYear.svelte`: phone year view: twelve mini months (3 across), each one button named by `monthSummary`, opening that month in the month view.
 - Dialogs on phones: the Cycle, Library, Assessments and Backup dialogs have the `page-sheet` class; `global.css` turns them into full-screen sheets below `sm`.
 - `src/components/MoreSheet.svelte`: phone bottom sheet with the header actions (Plan training cycle, Exercise library, Assessments, Backup with sync state).

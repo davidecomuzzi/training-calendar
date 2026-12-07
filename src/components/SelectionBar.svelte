@@ -7,9 +7,11 @@
     ondelete: () => void
     onclear: () => void
     ondone: () => void
+    /** How to pick, shown while nothing is picked. */
+    hint?: string
   }
 
-  let { picked, ondelete, onclear, ondone }: Props = $props()
+  let { picked, ondelete, onclear, ondone, hint = 'click days, or Shift-click for a range' }: Props = $props()
 
   const plans = $derived(countPlans(picked))
   const days = $derived(picked.size)
@@ -22,7 +24,7 @@
       <span>· {plans} planned {plans === 1 ? 'session' : 'sessions'}</span>
     {:else}
       <strong>Select days</strong>
-      <span>· click days, or Shift-click for a range</span>
+      <span>· {hint}</span>
     {/if}
   </p>
   <div class="actions">
@@ -67,6 +69,30 @@
   @media (prefers-reduced-motion: reduce) {
     .bar {
       animation: none;
+    }
+  }
+
+  /*
+   * sm breakpoint (phone): docked full width along the bottom, over the home indicator,
+   * at a fixed height (size-selection-bar) so the page and the toast can leave room for it.
+   */
+  @media (max-width: 36rem) {
+    .bar {
+      inset-inline: 0;
+      bottom: 0;
+      flex-direction: column;
+      align-items: stretch;
+      gap: var(--space-2);
+      width: 100%;
+      max-width: none;
+      min-height: calc(var(--size-selection-bar) + env(safe-area-inset-bottom));
+      padding: var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+      border-width: var(--space-px) 0 0;
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+    .actions .btn {
+      flex: 1 1 auto;
+      white-space: nowrap;
     }
   }
 

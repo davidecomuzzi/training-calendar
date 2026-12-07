@@ -1,6 +1,6 @@
 # Mobile design (plan, 2026-12-07)
 
-Status: phases 1 to 4 built (2026-12-07); phases 5 and 6 proposed. Reference device: **iPhone 16** (393 × 852 pt, 3× screen, Dynamic Island). Must also work from 360 pt (small Android, iPhone SE at 375) to 440 pt (Pro Max). When built, the reasons go to `docs/decisions/005-mobile-layout.md` and the open question "Phone layout" closes.
+Status: phases 1 to 5 built (2026-12-07); phase 6 proposed. Reference device: **iPhone 16** (393 × 852 pt, 3× screen, Dynamic Island). Must also work from 360 pt (small Android, iPhone SE at 375) to 440 pt (Pro Max). When built, the reasons go to `docs/decisions/005-mobile-layout.md` and the open question "Phone layout" closes.
 
 ## What happens today on an iPhone 16
 
@@ -167,7 +167,7 @@ Each phase ships on its own and leaves desktop unchanged.
 2. **Month view and day panel** (built 2026-12-07): top bar, MonthGrid, day below with sticky header, More sheet. The phone opens on today. As built: **Today** sits in the day header beside the day arrows (it fits there, and the top bar stays ‹ month › · Year · ⋯ at 360 pt); the top bar's "Year" / "Month" text button switches views (the title is a plain heading); on the phone the day's date uses the `heading` role so the sticky header stays one line (72 pt); a new draft scrolls up under the day header with its Back row, focus in its first field; until phase 3 the Year view is the existing stacked year (tap a day to open its month); multi-day selection still needs a keyboard (phase 5), and while selecting the bulk panel takes the day panel's place under the grid. The phone layout is chosen in `App.svelte` with `MediaQuery('max-width: 36rem')`, the same breakpoint as the CSS.
 3. **Year view** (built 2026-12-07): mini months, month → Month view. As built (`MiniYear.svelte`): cells from 11 pt (360) to 13 pt (iPhone 16) and 15 pt (430), up to `size-cell-mini`, 2 pt gaps; the year ends about 590 pt down on an iPhone 16. Month cards use `month-card` with hover, pressed and focus states; the month of the day shown in the month view gets the shown-day ring. Each month's name says "December 2026: 2 days logged, 5 days planned, 1 day missed" (`monthSummary` in `cells.ts`). Opening a month keeps the shown day if it is in that month, else today, else the 1st.
 4. **Sheets** (built 2026-12-07): dialogs full screen, Cycle stacked per day, Library two-line rows. As built: one shared rule set in `global.css` for dialogs with the `page-sheet` class (Cycle, Library, Assessments, Backup): full width and `100dvh`, square corners, padded by every safe area, a hairline under the header; each dialog's own frame keeps the header and footer still while the body scrolls. They keep their existing small rise-and-fade entrance rather than a full slide-up. Backup has no footer, so Export stays in its section. Cycle: the week table becomes one bordered block per weekday with the column name inside each cell; Cancel and Add to calendar share the footer's full width. Library: each exercise in its own raised box, the name on the first line and "3 × 5 [ ] kg" with remove on the second (inline units replace the column labels).
-5. **Touch selection**: long-press / Select, selection bar, bulk panel.
+5. **Touch selection** (built 2026-12-07): long-press / Select, selection bar, bulk panel. As built: a long press (500 ms, touch or pen, cancelled by moving more than 10 px or by the page scrolling) on a day in the month view starts selecting with only that day picked; while selecting, a tap toggles a day and a long press picks the range from the last picked or toggled day. "Select days" is a row in the More sheet (the top bar has no room for a Select button at 360 pt); it opens the month view with nothing picked. While selecting, the top bar hides "Year" and the bulk panel replaces the day panel under the grid (no extra sheet). The selection bar docks full width at the bottom (`size-selection-bar` tall plus the home indicator), hint "tap days, or long-press for a range"; the page leaves room for it and the Undo toast sits above it. Day cells have no iOS callout or text selection.
 6. **Home Screen app**: manifest, icons, `storage.persist`, Dropbox sign-in checked on a device; then optionally the offline shell.
 
 ## How it's checked
@@ -179,7 +179,7 @@ Each phase ships on its own and leaves desktop unchanged.
 
 ## Open points
 
-- Bulk panel on the phone: below the grid in place of the day panel (like desktop), or a sheet from the selection bar. Proposal: below the grid, to keep one model; revisit if it feels hidden.
+- Bulk panel on the phone: built below the grid in place of the day panel (like desktop); revisit as a sheet if it feels hidden.
 - Swipe between days in the day panel (not only months): nice, but risks fighting horizontal scrolling in exercise boxes. Left out at first.
 - Dropbox OAuth return path in the installed app (see Home Screen app).
 - Offline service worker: worth it if logging at crags without signal happens often.

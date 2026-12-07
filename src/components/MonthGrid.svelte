@@ -20,9 +20,11 @@
     onshow: (iso: string) => void
     /** Previous (-1) or next (1) month, from a horizontal swipe. */
     onswipe: (step: -1 | 1) => void
+    /** A day held down (touch or pen): starts a selection, or picks a range while selecting. */
+    onlongpress: (iso: string) => void
   }
 
-  let { year, month, today, current, selecting, picked, onopen, onpick, onshow, onswipe }: Props = $props()
+  let { year, month, today, current, selecting, picked, onopen, onpick, onshow, onswipe, onlongpress }: Props = $props()
 
   const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
   const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -68,7 +70,11 @@
   }
 
   function onDayClick(iso: string, e: MouseEvent) {
-    if (swiped) return
+    // The lift after a swipe or a long press is not a tap on a day.
+    if (swiped || pressed) {
+      pressed = false
+      return
+    }
     if (selecting || e.shiftKey || e.metaKey || e.ctrlKey) onpick(iso, e.shiftKey)
     else onopen(iso)
   }
@@ -81,13 +87,49 @@
   let swiped = false
   const SWIPE_MIN = 48
 
+  /*
+   * Long press (touch or pen): held still on a day for LONG_PRESS_MS. Moving more
+   * than PRESS_SLOP, lifting, or the page taking the gesture for a scroll cancels it.
+   */
+  const LONG_PRESS_MS = 500
+  const PRESS_SLOP = 10
+  let pressTimer: ReturnType<typeof setTimeout> | undefined
+  let pressed = false
+  let touching = false
+
+  function cancelPress() {
+    clearTimeout(pressTimer)
+    pressTimer = undefined
+  }
+
   function onpointerdown(e: PointerEvent) {
-    if (e.pointerType === 'mouse') return
+    touching = e.pointerType !== 'mouse'
+    if (!touching) return
     start = { x: e.clientX, y: e.clientY }
     swiped = false
+    pressed = false
+    const iso = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-iso]')?.dataset.iso : undefined
+    cancelPress()
+    if (iso)
+      pressTimer = setTimeout(() => {
+        pressTimer = undefined
+        pressed = true
+        onlongpress(iso)
+      }, LONG_PRESS_MS)
+  }
+
+  function onpointermove(e: PointerEvent) {
+    if (!start || !pressTimer) return
+    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > PRESS_SLOP) cancelPress()
+  }
+
+  /** No callout or menu on a held day (Android opens a context menu on long press). */
+  function oncontextmenu(e: MouseEvent) {
+    if (touching && e.target instanceof Element && e.target.closest('[data-iso]')) e.preventDefault()
   }
 
   function onpointerup(e: PointerEvent) {
+    cancelPress()
     if (!start) return
     const dx = e.clientX - start.x
     const dy = e.clientY - start.y
@@ -111,8 +153,13 @@
     : `${monthName}, use arrow keys to move between days`}
   {onkeydown}
   {onpointerdown}
+  {onpointermove}
   {onpointerup}
-  onpointercancel={() => (start = null)}
+  {oncontextmenu}
+  onpointercancel={() => {
+    start = null
+    cancelPress()
+  }}
 >
   <div class="row head" aria-hidden="true">
     {#each WEEKDAYS as w, i (i)}

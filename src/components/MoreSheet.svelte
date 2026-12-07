@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type MoreAction = 'cycle' | 'library' | 'assessments' | 'backup'
+  export type MoreAction = 'cycle' | 'select' | 'library' | 'assessments' | 'backup'
 </script>
 
 <script lang="ts">
@@ -46,6 +46,7 @@
   </header>
   <ul>
     <li><button type="button" class="btn btn-primary row" onclick={() => pick('cycle')}>Plan training cycle</button></li>
+    <li><button type="button" class="btn row" onclick={() => pick('select')}>Select days</button></li>
     <li><button type="button" class="btn row" onclick={() => pick('library')}>Exercise library</button></li>
     <li><button type="button" class="btn row" onclick={() => pick('assessments')}>Assessments</button></li>
     <li>

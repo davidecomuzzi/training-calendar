@@ -378,6 +378,9 @@ body {
   font-variant-numeric: tabular-nums;
   line-height: 1;
   cursor: pointer;
+  /* A long press picks days: no iOS callout or text selection on the cell. */
+  -webkit-touch-callout: none;
+  user-select: none;
   transition:
     transform var(--dur-fast) var(--ease-standard),
     background-color var(--dur-fast) var(--ease-standard),
