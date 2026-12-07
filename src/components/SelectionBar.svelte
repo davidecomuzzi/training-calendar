@@ -39,7 +39,8 @@
     position: fixed;
     /* Centred over the year view, clear of the side panel. */
     inset-inline: 0 var(--size-panel);
-    bottom: var(--space-5);
+    /* Clear of the home indicator on phones (0 elsewhere). */
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
     z-index: 10;
     display: flex;
     flex-wrap: wrap;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  type Name = 'chevron-left' | 'chevron-right' | 'chevron-down' | 'plus' | 'arrow-left' | 'close' | 'trash'
+  type Name = 'chevron-left' | 'chevron-right' | 'chevron-down' | 'plus' | 'arrow-left' | 'close' | 'trash' | 'more'
 
   let { name }: { name: Name } = $props()
 
@@ -11,6 +11,7 @@
     'arrow-left': 'M19 12H5M11 6l-6 6 6 6',
     close: 'M6 6l12 12M18 6L6 18',
     trash: 'M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12',
+    more: 'M5 12h.01M12 12h.01M19 12h.01',
   }
 </script>
 

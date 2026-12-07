@@ -106,7 +106,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} class="cycle" aria-labelledby="cycle-title" {onclose} onclick={onBackdropClick}>
+<dialog bind:this={dialog} class="cycle page-sheet" aria-labelledby="cycle-title" {onclose} onclick={onBackdropClick}>
   <form class="inner" onsubmit={apply}>
     <header class="head">
       <div>
@@ -127,7 +127,7 @@
         <label class="field">
           <span class="field-label">Duration</span>
           <span class="with-unit">
-            <input type="number" min="1" max="52" bind:value={weeks} required />
+            <input type="number" inputmode="numeric" min="1" max="52" bind:value={weeks} required />
             <span class="unit">weeks</span>
           </span>
         </label>
@@ -162,6 +162,10 @@
               <th scope="row" class="weekday">{weekday}</th>
               {#each [['finger', `finger training on ${weekday}`], ['conditioning', `conditioning on ${weekday}`]] as const as [column, context] (column)}
                 <td>
+                  <!-- Phone: the table stacks one weekday per block, so each cell names its column. -->
+                  <p class="cell-head">
+                    {column === 'finger' ? `Finger training · ${FOCUS_LABEL[focus]}` : 'Conditioning'}
+                  </p>
                   {#if options[column].length || row[column].length}
                     <ExerciseList
                       entries={row[column]}
@@ -299,7 +303,7 @@
 
   input[type='date'],
   input[type='number'] {
-    font: var(--font-body);
+    font: var(--font-field);
     height: var(--size-control);
     width: 100%;
     padding: 0 var(--space-3);
@@ -313,8 +317,10 @@
     color: var(--color-text-muted);
   }
 
-  input:hover:not(:disabled) {
-    border-color: var(--color-text-muted);
+  @media (hover: hover) {
+    input:hover:not(:disabled) {
+      border-color: var(--color-text-muted);
+    }
   }
 
   input:focus-visible {
@@ -366,8 +372,10 @@
     cursor: pointer;
   }
 
-  .focus-option:hover {
-    background: var(--color-control-hover);
+  @media (hover: hover) {
+    .focus-option:hover {
+      background: var(--color-control-hover);
+    }
   }
 
   .focus-option:active {
@@ -495,10 +503,73 @@
     margin-inline-start: auto;
   }
 
+  /* Column name inside each cell: shown only when the week stacks (phone). */
+  .cell-head {
+    display: none;
+  }
+
   /* sm breakpoint */
   @media (max-width: 36rem) {
     .fields {
       grid-template-columns: 1fr;
+    }
+
+    /* The week stacks: one bordered block per weekday, Finger training then Conditioning inside. */
+    .week,
+    .week tbody,
+    .week tr,
+    .week th,
+    .week td {
+      display: block;
+    }
+
+    .week {
+      border: 0;
+    }
+
+    .week thead {
+      display: none;
+    }
+
+    .week tbody {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .week tbody tr {
+      border: var(--space-px) solid var(--color-border);
+      border-radius: var(--radius-lg);
+    }
+
+    .week tbody tr + tr > * {
+      border-top: 0;
+    }
+
+    .weekday {
+      padding: var(--space-3) var(--space-3) 0;
+    }
+
+    .week td + td {
+      border-inline-start: 0;
+      border-top: var(--space-px) solid var(--color-border);
+    }
+
+    .cell-head {
+      font: var(--font-overline);
+      display: block;
+      margin: 0 0 var(--space-2);
+      letter-spacing: var(--tracking-wide);
+      text-transform: uppercase;
+      color: var(--color-text-muted);
+    }
+
+    .foot .actions {
+      width: 100%;
+    }
+
+    .foot .actions .btn {
+      flex: 1;
     }
   }
 </style>

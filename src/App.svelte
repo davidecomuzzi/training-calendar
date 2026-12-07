@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { SvelteSet } from 'svelte/reactivity'
+  import { MediaQuery, SvelteSet } from 'svelte/reactivity'
   import AssessmentsDialog from './components/AssessmentsDialog.svelte'
   import BackupDialog from './components/BackupDialog.svelte'
   import CycleDialog from './components/CycleDialog.svelte'
@@ -8,6 +8,9 @@
   import DayPanel from './components/DayPanel.svelte'
   import Icon from './components/Icon.svelte'
   import LibraryDialog from './components/LibraryDialog.svelte'
+  import MiniYear from './components/MiniYear.svelte'
+  import MonthGrid from './components/MonthGrid.svelte'
+  import MoreSheet, { type MoreAction } from './components/MoreSheet.svelte'
   import SelectionBar from './components/SelectionBar.svelte'
   import YearGrid from './components/YearGrid.svelte'
   import { addDays, dayOf, todayISO } from './lib/dates'
@@ -26,6 +29,53 @@
   let assessments = $state(false)
   let backup = $state(false)
   let grid: ReturnType<typeof YearGrid> | undefined = $state()
+
+  /** Phone layout below the sm breakpoint (tokens: primitive.breakpoint.sm; same query as the CSS). */
+  const phone = new MediaQuery('max-width: 36rem')
+  /** Phone views: one month with the day below it, or the whole year. */
+  let view = $state<'month' | 'year'>('month')
+  /** Month shown in the phone's month view (0-11), in `year`. */
+  let month = $state(dayOf(today).month)
+  let more = $state(false)
+  let monthGrid: ReturnType<typeof MonthGrid> | undefined = $state()
+  const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+
+  function showMonthOf(iso: string) {
+    const d = dayOf(iso)
+    year = d.year
+    month = d.month
+  }
+
+  /** Previous or next month in the phone's month view, across years. */
+  function shiftMonth(step: -1 | 1) {
+    const m = month + step
+    year += Math.floor(m / 12)
+    month = (m + 12) % 12
+  }
+
+  function moreAction(action: MoreAction) {
+    if (action === 'cycle') planning = true
+    else if (action === 'library') library = true
+    else if (action === 'assessments') assessments = true
+    else backup = true
+  }
+
+  /** From the phone's year view: show that month, on the shown day if it is there, else today, else the 1st. */
+  function openMonth(m: number) {
+    const inIt = (iso: string) => dayOf(iso).year === year && dayOf(iso).month === m
+    const first = `${year}-${String(m + 1).padStart(2, '0')}-01`
+    const day = [selected, today].find(inIt) ?? first
+    open(day)
+    view = 'month'
+    void focusShown(day)
+  }
+
+  /** Focus a day in whichever grid is showing. */
+  async function focusShown(iso: string) {
+    await tick()
+    if (phone.current && view === 'month') monthGrid?.focusDay(iso)
+    else grid?.focusDay(iso)
+  }
 
   // Multi-day selection
   let selecting = $state(false)
@@ -46,6 +96,7 @@
     focusIso = iso
     selected = iso
     chosen = true
+    showMonthOf(iso)
   }
 
   function pick(iso: string, range: boolean) {
@@ -113,8 +164,8 @@
     stopSelecting()
     year = dayOf(iso).year
     open(iso)
-    await tick()
-    grid?.focusDay(iso)
+    view = 'month'
+    await focusShown(iso)
   }
 
   function restored(previous: Backup, text: string) {
@@ -128,6 +179,8 @@
       if (sync.conflict || sync.error) backup = true
     })
   })
+
+  const syncAlert = $derived(sync.status === 'conflict' || sync.status === 'error')
 
   /** Short sync state on the Backup button, while connected. */
   const syncLabel = $derived.by(() => {
@@ -154,11 +207,84 @@
     planning = false
     year = dayOf(first).year
     focusIso = first
-    await tick()
-    grid?.focusDay(first)
+    if (phone.current) {
+      showMonthOf(first)
+      view = 'month'
+    }
+    await focusShown(first)
   }
 </script>
 
+{#if phone.current}
+<!-- Phone: a top bar over one month and the day below it, or over the whole year. -->
+<div class="phone">
+  <header class="topbar">
+    <button
+      type="button"
+      class="icon-btn"
+      aria-label={view === 'month' ? 'Previous month' : 'Previous year'}
+      onclick={() => (view === 'month' ? shiftMonth(-1) : setYear(year - 1))}
+    >
+      <Icon name="chevron-left" />
+    </button>
+    <h1 class="bar-title">{view === 'month' ? monthFmt.format(new Date(Date.UTC(year, month, 1))) : year}</h1>
+    <button
+      type="button"
+      class="icon-btn"
+      aria-label={view === 'month' ? 'Next month' : 'Next year'}
+      onclick={() => (view === 'month' ? shiftMonth(1) : setYear(year + 1))}
+    >
+      <Icon name="chevron-right" />
+    </button>
+    <span class="spacer"></span>
+    <button
+      type="button"
+      class="text-btn view-switch"
+      aria-label={view === 'month' ? 'Show the year' : 'Show the month'}
+      onclick={() => (view = view === 'month' ? 'year' : 'month')}
+    >
+      {view === 'month' ? 'Year' : 'Month'}
+    </button>
+    <button
+      type="button"
+      class="icon-btn more"
+      aria-label={syncAlert ? `More, ${syncLabel.toLowerCase()}` : 'More'}
+      aria-haspopup="dialog"
+      onclick={() => (more = true)}
+    >
+      <Icon name="more" />
+      {#if syncAlert}<span class="alert-dot" aria-hidden="true"></span>{/if}
+    </button>
+  </header>
+
+  {#if view === 'month'}
+    <main class="phone-month">
+      <MonthGrid
+        bind:this={monthGrid}
+        {year}
+        {month}
+        {today}
+        current={selected}
+        {selecting}
+        {picked}
+        onopen={open}
+        onpick={pick}
+        onshow={showMonthOf}
+        onswipe={shiftMonth}
+      />
+    </main>
+    {#if selecting}
+      <BulkPanel {picked} onundoable={(text, run) => showUndo(run, text)} />
+    {:else}
+      <DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} onstep={open} />
+    {/if}
+  {:else}
+    <main class="phone-year">
+      <MiniYear {year} {today} current={selected} onmonth={openMonth} />
+    </main>
+  {/if}
+</div>
+{:else}
 <div class="shell">
 <div class="app">
   <header class="top">
@@ -177,7 +303,7 @@
         <button type="button" class="btn" onclick={() => (backup = true)}>
           Backup
           {#if syncLabel}
-            <span class="sync-state" class:alert={sync.status === 'conflict' || sync.status === 'error'}>
+            <span class="sync-state" class:alert={syncAlert}>
               · {syncLabel}
             </span>
           {/if}
@@ -212,6 +338,7 @@
   <DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} />
 {/if}
 </div>
+{/if}
 
 <svelte:window onkeydown={onWindowKey} />
 
@@ -232,6 +359,7 @@
 <CycleDialog open={planning} onclose={() => (planning = false)} onapplied={cycleApplied} />
 <LibraryDialog open={library} onclose={() => (library = false)} />
 <AssessmentsDialog open={assessments} onclose={() => (assessments = false)} onopenday={showDay} />
+<MoreSheet open={more} {syncLabel} {syncAlert} onclose={() => (more = false)} onpick={moreAction} />
 <BackupDialog open={backup} onclose={() => (backup = false)} onrestored={restored} />
 
 <style>
@@ -240,6 +368,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--size-panel);
     height: 100dvh;
+    /* Clear of the notch or Dynamic Island and the home indicator (viewport-fit=cover; 0 on desktop). */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   }
 
   .app {
@@ -307,7 +437,7 @@
     /* Centred over the year view, clear of the side panel. */
     inset-inline: 0 var(--size-panel);
     /* Sits above the selection bar (control height + its padding) when both show. */
-    bottom: calc(var(--space-5) + var(--size-control) + 2 * var(--space-2) + var(--space-3));
+    bottom: calc(var(--space-5) + var(--size-control) + 2 * var(--space-2) + var(--space-3) + env(safe-area-inset-bottom));
     z-index: 11;
     width: max-content;
     max-width: calc(100vw - 2 * var(--space-4));
@@ -323,7 +453,7 @@
   }
 
   .toast.alone {
-    bottom: var(--space-5);
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
   }
 
   .toast .text-btn,
@@ -332,9 +462,11 @@
     font-weight: var(--weight-semibold);
   }
 
-  .toast .text-btn:hover,
-  .toast .icon-btn:hover {
-    background: var(--color-primary-hover);
+  @media (hover: hover) {
+    .toast .text-btn:hover,
+    .toast .icon-btn:hover {
+      background: var(--color-primary-hover);
+    }
   }
 
   .toast .text-btn:active,
@@ -364,5 +496,78 @@
     .toast {
       inset-inline: 0;
     }
+  }
+
+  /* Phone shell (below sm). The top bar sticks, padded clear of the Dynamic Island; the day panel's header sticks under it. */
+  .phone {
+    --sticky-top: calc(var(--size-topbar) + env(safe-area-inset-top));
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: var(--sticky-top);
+    padding: env(safe-area-inset-top) var(--space-2) 0;
+    background: var(--color-bg);
+  }
+
+  .bar-title {
+    font: var(--font-heading);
+    margin: 0;
+    padding-inline: var(--space-1);
+    letter-spacing: normal;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .view-switch {
+    height: var(--size-control);
+    padding-inline: var(--space-3);
+  }
+
+  .more {
+    position: relative;
+  }
+
+  /* The dots read as one glyph at this size only with a heavier stroke. */
+  .more :global(.icon) {
+    stroke-width: 3;
+  }
+
+  /* Sync needs attention (also in the button's name). */
+  .alert-dot {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    width: var(--size-swatch);
+    height: var(--size-swatch);
+    border: var(--space-0-5) solid var(--color-bg);
+    border-radius: var(--radius-full);
+    background: var(--color-danger);
+  }
+
+  .phone-month {
+    padding: var(--space-2) var(--space-4) var(--space-4);
+  }
+
+  .phone-year {
+    padding: var(--space-2) var(--space-4) var(--space-8);
+  }
+
+  /* The day panel fills the rest of the screen below the month. */
+  .phone > :global(.panel) {
+    flex: 1;
   }
 </style>

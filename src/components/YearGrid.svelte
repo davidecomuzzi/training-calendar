@@ -1,6 +1,7 @@
 <script lang="ts">
   import { addDays, clampToYear, dayOf, weeksOfMonth, type Day } from '../lib/dates'
-  import { ACTIVITY_LABEL, openPlanTypes, sessionsOn, typesOn, type ActivityType } from '../lib/store.svelte'
+  import { bar, dayLabel, paint } from '../lib/cells'
+  import { openPlanTypes, typesOn } from '../lib/store.svelte'
 
   interface Props {
     year: number
@@ -25,7 +26,6 @@
   const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
   // Fixed three-letter labels: en-GB Intl gives "Sept", which breaks the rhythm.
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 
   // One column per quarter, three month blocks stacked in each.
   const columns = $derived(
@@ -38,36 +38,6 @@
   const rows = 3 * MONTH_ROWS
 
   let root: HTMLElement | undefined = $state()
-
-  /** Solid colour, or a diagonal split for several types. Always an image so it can layer. */
-  function paint(types: ActivityType[]): string | undefined {
-    if (types.length === 0) return undefined
-    if (types.length === 1) return `linear-gradient(var(--color-${types[0]}), var(--color-${types[0]}))`
-    const step = 100 / types.length
-    const stops = types.map((t, i) => `var(--color-${t}) ${i * step}% ${(i + 1) * step}%`)
-    return `linear-gradient(135deg, ${stops.join(', ')})`
-  }
-
-  /** Horizontal segments, one per planned type, for the bar along the bottom of the cell. */
-  function bar(types: ActivityType[]): string | undefined {
-    if (types.length === 0) return undefined
-    const step = 100 / types.length
-    const stops = types.map((t, k) => `var(--color-${t}) ${k * step}% ${(k + 1) * step}%`)
-    return `linear-gradient(90deg, ${stops.join(', ')})`
-  }
-
-  const names = (types: ActivityType[]) => types.map((t) => ACTIVITY_LABEL[t]).join(', ')
-
-  function label(day: Day, done: ActivityType[], planned: ActivityType[]): string {
-    const date = longDate.format(new Date(Date.UTC(day.year, day.month, day.date)))
-    const parts: string[] = []
-    if (done.length) {
-      const count = sessionsOn(day.iso).length
-      parts.push(`done: ${names(done)}${count > done.length ? ` (${count} sessions)` : ''}`)
-    }
-    if (planned.length) parts.push(`${day.iso < today ? 'missed' : 'planned'}: ${names(planned)}`)
-    return `${date}, ${parts.length ? parts.join('; ') : 'nothing logged'}`
-  }
 
   function onDayClick(iso: string, e: MouseEvent) {
     // Shift extends a range, Cmd/Ctrl toggles one day; both start selecting.
@@ -131,7 +101,7 @@
                   {@const planned = openPlanTypes(day.iso)}
                   <button
                     type="button"
-                    class="day"
+                    class="day-cell"
                     class:active={types.length > 0}
                     class:planned={planned.length > 0}
                     class:today={day.iso === today}
@@ -141,7 +111,7 @@
                     style:--bar={bar(planned)}
                     data-iso={day.iso}
                     tabindex={day.iso === focusIso ? 0 : -1}
-                    aria-label={label(day, types, planned) + (day.iso === current ? ', shown in details' : '')}
+                    aria-label={dayLabel(day, types, planned, today) + (day.iso === current ? ', shown in details' : '')}
                     aria-current={day.iso === today ? 'date' : undefined}
                     aria-pressed={selecting ? picked.has(day.iso) : undefined}
                     onfocus={() => (focusIso = day.iso)}
@@ -170,8 +140,6 @@
 
   .columns {
     --gap: var(--space-1);
-    --plan-bar-inset: calc(var(--cell) * 0.18);
-    --plan-bar-bottom: calc(var(--cell) * 0.1);
     --month-gap: var(--space-4);
     --col-gap: var(--space-4);
     --card-pad: var(--space-2);
@@ -251,121 +219,6 @@
 
   .weekday.weekend {
     color: var(--color-text);
-  }
-
-  .day {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: var(--cell);
-    height: var(--cell);
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    --cell-bg: var(--color-cell);
-    background: var(--cell-bg);
-    color: var(--color-text-muted);
-    /* The one size outside the text roles: day numbers scale with the cell, never below caption size. */
-    font: inherit;
-    font-size: max(var(--text-xs), calc(var(--cell) * 0.34));
-    font-weight: var(--weight-medium);
-    font-variant-numeric: tabular-nums;
-    line-height: 1;
-    cursor: pointer;
-    transition:
-      transform var(--dur-fast) var(--ease-standard),
-      background-color var(--dur-fast) var(--ease-standard),
-      filter var(--dur-fast) var(--ease-standard);
-  }
-
-  .day.active {
-    background: var(--fill);
-    color: var(--color-on-activity);
-    font-weight: var(--weight-semibold);
-  }
-
-  /* Planned, not done yet: a bar in the activity colour along the bottom. */
-  .day.planned::before {
-    content: '';
-    position: absolute;
-    inset-inline: var(--plan-bar-inset);
-    bottom: var(--plan-bar-bottom);
-    height: var(--size-plan-bar);
-    border-radius: var(--radius-full);
-    background: var(--bar);
-    pointer-events: none;
-  }
-
-  /* On a filled (done) day the bar gets a page-coloured outline to stand apart from the fill. */
-  .day.active.planned::before {
-    box-shadow: 0 0 0 var(--size-plan-bar-outline) var(--color-bg);
-  }
-
-  .day:hover {
-    z-index: 1;
-    --cell-bg: var(--color-cell-hover);
-    color: var(--color-text);
-  }
-
-  .day.active:hover {
-    color: var(--color-on-activity);
-    filter: saturate(1.15) brightness(1.06);
-  }
-
-  .day:active {
-    transform: scale(0.94);
-  }
-
-  /* Day shown in the side panel, and days picked while selecting: dark ring on the darker cell shade. */
-  .day.current,
-  .day.picked {
-    z-index: 1;
-    --cell-bg: var(--color-cell-hover);
-    color: var(--color-text);
-    box-shadow: inset 0 0 0 var(--size-today-ring) var(--color-text);
-  }
-
-  /* On a coloured (done) day, a thin page-coloured gap keeps the ring apart from the fill. */
-  .day.today.active,
-  .day.current.active,
-  .day.picked.active {
-    box-shadow:
-      inset 0 0 0 var(--size-today-ring) var(--color-text),
-      inset 0 0 0 calc(var(--size-today-ring) * 2) var(--color-bg);
-  }
-
-  .day.current.active,
-  .day.picked.active {
-    color: var(--color-on-activity);
-  }
-
-  .day:focus-visible {
-    z-index: 2;
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: var(--space-0-5);
-  }
-
-  .day.today {
-    color: var(--color-text);
-    font-weight: var(--weight-bold);
-    box-shadow: inset 0 0 0 var(--size-today-ring) var(--color-text);
-  }
-
-  .day.today.active {
-    color: var(--color-on-activity);
-  }
-
-  .selecting .day {
-    cursor: cell;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .day {
-      transition: none;
-    }
-    .day:active {
-      transform: none;
-    }
   }
 
   /* md breakpoint (tokens: primitive.breakpoint.md) */

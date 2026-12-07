@@ -35,6 +35,11 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 - `src/lib/plan.ts`: pure cycle expansion (pattern + start + repeats to planned days). Tested in `plan.test.ts`; store behaviour in `store.test.ts`.
 - `src/lib/store.svelte.ts`: all data and every action (sessions and plans); each action saves. Components never touch localStorage.
 - `src/components/YearGrid.svelte`: year overview, keyboard navigation.
+- `src/components/MonthGrid.svelte`: phone month view (below `sm`, chosen in `App.svelte` with `MediaQuery`): one month of day cells, arrows cross months, horizontal swipe changes month; the day panel sits below it with a sticky header (Today, day arrows via `onstep`).
+- `src/components/MiniYear.svelte`: phone year view: twelve mini months (3 across), each one button named by `monthSummary`, opening that month in the month view.
+- Dialogs on phones: the Cycle, Library, Assessments and Backup dialogs have the `page-sheet` class; `global.css` turns them into full-screen sheets below `sm`.
+- `src/components/MoreSheet.svelte`: phone bottom sheet with the header actions (Plan training cycle, Exercise library, Assessments, Backup with sync state).
+- `src/lib/cells.ts`: day cell fill (`paint`), planned bar (`bar`), accessible name (`dayLabel`) and a month's summary (`monthSummary`), shared by the grids; the `.day-cell` styles live in `global.css`. Tested in `cells.test.ts`.
 - `src/components/DayPanel.svelte`: always-visible day detail side panel with mirrored Planned and Logged sections.
 - `src/components/SessionCard.svelte`: one card for both a plan and a logged session (marker, status, exercises, routes on outdoor logs). There are no notes in the interface (removed 2026-12-06); `Session.notes` / `Plan.note` stay in the stored data so older notes are kept in backups.
 - `src/components/CycleDialog.svelte`: plan-a-cycle dialog (start and weeks, then focus Strength/Endurance, then the one-week table of days by Finger training and Conditioning).
@@ -60,7 +65,7 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 - New plans from the day panel use `addPlanFromLast` (copies the last logged session of that type); `addEntry` starts from the last logged values of the exercise. New drafts from the add box (logs and plans, also the bulk plan draft) then get every other library exercise of the activity via `addMissingEntries`, so they open ready to fill in; the user removes the ones not done. Confirming a finger strength assessment drops lifts left without a load. Plans of strength training (finger and conditioning) add 1 kg to the last weight used (to each hand when per hand) (`PLAN_STEP_KG`, `withStartWeight` in the store); the plan editor shows the step in green ("+1 kg", `--color-success`). Finger strength training takes 80% of the latest finger strength assessment instead when that is newer than the last session with the lift, keeping sets and reps (per hand: each hand 80% of its own load; the library weight takes the weaker hand). Logs and cycles keep the last weight; cycles keep their pattern values.
 - Date rules: log only on today or earlier (`canLog`), plan only from tomorrow on (`canPlan`; today is logging only), both in `dates.ts`; the day panel enforces them. Exception: a cycle from "Plan training cycle" may start on a past date; its past days show as missed plans until logged.
 - Done = solid fill, planned (not done) = a bar in the activity colour along the bottom of the cell. A plan counts as done if a session completes it via Done, or a session of the same type was logged that day.
-- Every interactive element has hover, focus-visible, pressed and disabled states.
+- Every interactive element has hover, focus-visible, pressed and disabled states. Hover rules go inside `@media (hover: hover)` (no sticky hover after a tap). Touch screens get bigger controls and 16px field text from `semantic.coarse` in `tokens.json` (`@media (pointer: coarse)`); inputs use the `field` / `field-sm` roles. Phone plan in `docs/mobile-design.md`.
 - Details in `docs/design-system.md`.
 
 ## Accessibility

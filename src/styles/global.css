@@ -6,6 +6,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Our own pressed states (:active) replace the grey iOS tap flash. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -71,14 +73,16 @@ body {
   color: var(--color-danger);
 }
 
-.btn:hover,
-.icon-btn:hover,
-.text-btn:hover {
-  background: var(--color-control-hover);
-}
+@media (hover: hover) {
+  .btn:hover,
+  .icon-btn:hover,
+  .text-btn:hover {
+    background: var(--color-control-hover);
+  }
 
-.btn:hover {
-  border-color: var(--color-border-strong);
+  .btn:hover {
+    border-color: var(--color-border-strong);
+  }
 }
 
 .btn:active,
@@ -93,9 +97,11 @@ body {
   color: var(--color-on-primary);
 }
 
-.btn-primary:hover {
-  border-color: var(--color-primary-hover);
-  background: var(--color-primary-hover);
+@media (hover: hover) {
+  .btn-primary:hover {
+    border-color: var(--color-primary-hover);
+    background: var(--color-primary-hover);
+  }
 }
 
 .btn-primary:active {
@@ -243,8 +249,10 @@ body {
   color: var(--color-text);
 }
 
-.panel .add-toggle:hover {
-  background: var(--color-control-hover);
+@media (hover: hover) {
+  .panel .add-toggle:hover {
+    background: var(--color-control-hover);
+  }
 }
 
 .panel .add-toggle:active {
@@ -286,6 +294,53 @@ body {
   color: var(--color-text-muted);
 }
 
+/* Phone: the day header's Today and day arrows. */
+.panel .day-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+
+/*
+ * sm breakpoint (phone): the panel sits under the month grid in the page's own scroll.
+ * Its header sticks under the top bar (--sticky-top, set by the phone shell) once the month scrolls away.
+ */
+@media (max-width: 36rem) {
+  /* A field getting focus scrolls clear of the sticky top bar and day header. */
+  html {
+    scroll-padding-top: calc(var(--size-topbar) + env(safe-area-inset-top) + var(--size-day-header));
+    scroll-padding-bottom: var(--space-4);
+  }
+
+  .panel {
+    height: auto;
+    border-inline-start: 0;
+    border-top: var(--space-px) solid var(--color-border);
+  }
+
+  .panel .head {
+    position: sticky;
+    top: var(--sticky-top, 0);
+    z-index: 3;
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+  }
+
+  /* A compact sticky bar: the date one step smaller, so it stays on one line beside Today and the arrows. */
+  .panel h2 {
+    font: var(--font-heading);
+    letter-spacing: normal;
+    white-space: nowrap;
+  }
+
+  .panel .body {
+    padding: var(--space-4) var(--space-4) var(--space-8);
+    overflow: visible;
+  }
+}
+
 /* The add box (GroupNav), with no box of its own: the group tabs over its categories, or Back over a draft being written. */
 .panel .add-block {
   display: flex;
@@ -295,3 +350,167 @@ body {
 }
 
 
+
+
+/*
+ * Day cell, shared by the year grid and the month grid. The grid sets --cell (its size);
+ * each cell sets --fill (done: solid or split) and --bar (planned segments), from `cells.ts`.
+ */
+.day-cell {
+  /* Planned bar placement, relative to the cell. */
+  --plan-bar-inset: calc(var(--cell) * 0.18);
+  --plan-bar-bottom: calc(var(--cell) * 0.1);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  --cell-bg: var(--color-cell);
+  background: var(--cell-bg);
+  color: var(--color-text-muted);
+  /* The one size outside the text roles: day numbers scale with the cell, never below caption size. */
+  font: inherit;
+  font-size: max(var(--text-xs), calc(var(--cell) * 0.34));
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    filter var(--dur-fast) var(--ease-standard);
+}
+
+.day-cell.active {
+  background: var(--fill);
+  color: var(--color-on-activity);
+  font-weight: var(--weight-semibold);
+}
+
+/* Planned, not done yet: a bar in the activity colour along the bottom. */
+.day-cell.planned::before {
+  content: '';
+  position: absolute;
+  inset-inline: var(--plan-bar-inset);
+  bottom: var(--plan-bar-bottom);
+  height: var(--size-plan-bar);
+  border-radius: var(--radius-full);
+  background: var(--bar);
+  pointer-events: none;
+}
+
+/* On a filled (done) day the bar gets a page-coloured outline to stand apart from the fill. */
+.day-cell.active.planned::before {
+  box-shadow: 0 0 0 var(--size-plan-bar-outline) var(--color-bg);
+}
+
+@media (hover: hover) {
+  .day-cell:hover {
+    z-index: 1;
+    --cell-bg: var(--color-cell-hover);
+    color: var(--color-text);
+  }
+
+  .day-cell.active:hover {
+    color: var(--color-on-activity);
+    filter: saturate(1.15) brightness(1.06);
+  }
+}
+
+.day-cell:active {
+  transform: scale(0.94);
+}
+
+/* Day shown in the side panel, and days picked while selecting: dark ring on the darker cell shade. */
+.day-cell.current,
+.day-cell.picked {
+  z-index: 1;
+  --cell-bg: var(--color-cell-hover);
+  color: var(--color-text);
+  box-shadow: inset 0 0 0 var(--size-today-ring) var(--color-text);
+}
+
+/* On a coloured (done) day, a thin page-coloured gap keeps the ring apart from the fill. */
+.day-cell.today.active,
+.day-cell.current.active,
+.day-cell.picked.active {
+  box-shadow:
+    inset 0 0 0 var(--size-today-ring) var(--color-text),
+    inset 0 0 0 calc(var(--size-today-ring) * 2) var(--color-bg);
+}
+
+.day-cell.current.active,
+.day-cell.picked.active {
+  color: var(--color-on-activity);
+}
+
+.day-cell:focus-visible {
+  z-index: 2;
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: var(--space-0-5);
+}
+
+.day-cell.today {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+  box-shadow: inset 0 0 0 var(--size-today-ring) var(--color-text);
+}
+
+.day-cell.today.active {
+  color: var(--color-on-activity);
+}
+
+.selecting .day-cell {
+  cursor: cell;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-cell {
+    transition: none;
+  }
+  .day-cell:active {
+    transform: none;
+  }
+}
+
+/*
+ * Full-screen sheets (phone, below sm): the Cycle, Library, Assessments and Backup dialogs
+ * fill the screen. Each dialog keeps its frame (.inner: .head, a scrolling .body, an optional .foot),
+ * so the header and footer stay put while the body scrolls. `[open]` outranks the dialogs' own
+ * scoped size rules; the safe areas pad the dialog itself.
+ */
+@media (max-width: 36rem) {
+  dialog.page-sheet[open] {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 0;
+    overscroll-behavior: contain;
+  }
+
+  dialog.page-sheet[open] > .inner {
+    height: 100%;
+    max-height: none;
+  }
+
+  dialog.page-sheet[open] .head {
+    align-items: center;
+    padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+    border-bottom: var(--space-px) solid var(--color-border);
+  }
+
+  dialog.page-sheet[open] .body {
+    padding: var(--space-4);
+    overscroll-behavior: contain;
+  }
+
+  dialog.page-sheet[open] .foot {
+    padding: var(--space-3) var(--space-4);
+  }
+}

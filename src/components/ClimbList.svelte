@@ -232,7 +232,7 @@
   }
 
   select {
-    font: var(--font-body-sm);
+    font: var(--font-field-sm);
     min-width: 0;
     width: 100%;
     height: var(--size-control);
@@ -244,8 +244,10 @@
     cursor: pointer;
   }
 
-  select:hover {
-    border-color: var(--color-text-muted);
+  @media (hover: hover) {
+    select:hover {
+      border-color: var(--color-text-muted);
+    }
   }
 
   select:active {
@@ -326,8 +328,10 @@
     cursor: pointer;
   }
 
-  .style:hover {
-    background: var(--color-control-hover);
+  @media (hover: hover) {
+    .style:hover {
+      background: var(--color-control-hover);
+    }
   }
 
   .style:active {
@@ -358,7 +362,7 @@
   }
 
   .tries input {
-    font: var(--font-body-sm);
+    font: var(--font-field-sm);
     width: var(--size-num-input-narrow);
     height: var(--size-control-sm);
     padding: 0 var(--space-1);
@@ -381,8 +385,10 @@
     color: var(--color-text-muted);
   }
 
-  .tries input:hover {
-    border-color: var(--color-text-muted);
+  @media (hover: hover) {
+    .tries input:hover {
+      border-color: var(--color-text-muted);
+    }
   }
 
   .tries input:focus-visible {
@@ -434,8 +440,13 @@
     color: var(--color-text-muted);
   }
 
-  .remove:hover,
   .remove:focus-visible {
     color: var(--color-text);
+  }
+
+  @media (hover: hover) {
+    .remove:hover {
+      color: var(--color-text);
+    }
   }
 </style>

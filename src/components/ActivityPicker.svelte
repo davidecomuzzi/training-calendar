@@ -73,9 +73,11 @@
     transition: transform var(--dur-fast) var(--ease-standard);
   }
 
-  .add-btn:hover :global(.icon) {
-    color: var(--color-text);
-    transform: translateX(var(--space-0-5));
+  @media (hover: hover) {
+    .add-btn:hover :global(.icon) {
+      color: var(--color-text);
+      transform: translateX(var(--space-0-5));
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

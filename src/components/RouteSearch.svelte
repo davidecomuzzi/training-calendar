@@ -126,7 +126,7 @@
   }
 
   input {
-    font: var(--font-body-sm);
+    font: var(--font-field-sm);
     width: 100%;
     height: var(--size-control);
     padding: 0 var(--space-2);
@@ -140,8 +140,10 @@
     color: var(--color-text-muted);
   }
 
-  input:hover {
-    border-color: var(--color-text-muted);
+  @media (hover: hover) {
+    input:hover {
+      border-color: var(--color-text-muted);
+    }
   }
 
   /* Same quiet focus as the other fields: a 2px border in place. */

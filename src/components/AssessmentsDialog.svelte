@@ -38,7 +38,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} class="results" aria-labelledby="results-title" {onclose} onclick={onBackdropClick}>
+<dialog bind:this={dialog} class="results page-sheet" aria-labelledby="results-title" {onclose} onclick={onBackdropClick}>
   <div class="inner">
     <header class="head">
       <div>

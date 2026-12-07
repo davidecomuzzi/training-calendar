@@ -138,6 +138,7 @@
                 if (n !== undefined) updateExercise(x.id, { sets: n })
               }}
             />
+            <span class="unit" aria-hidden="true">×</span>
             <input
               type="number"
               inputmode="numeric"
@@ -162,6 +163,7 @@
                 if (n !== undefined) updateExercise(x.id, { weight: n })
               }}
             />
+            <span class="unit" aria-hidden="true">kg</span>
             <button
               type="button"
               class="icon-btn"
@@ -180,7 +182,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={dialog} class="library" aria-labelledby="library-title" {onclose} onclick={onBackdropClick}>
+<dialog bind:this={dialog} class="library page-sheet" aria-labelledby="library-title" {onclose} onclick={onBackdropClick}>
   <div class="inner">
     <header class="head">
       <div>
@@ -401,6 +403,38 @@
     gap: var(--space-2);
   }
 
+  /* Units between the values: only on the phone's two-line rows (the column labels name them elsewhere). */
+  .unit {
+    display: none;
+  }
+
+  /*
+   * sm breakpoint: each exercise in its own box, the name on the first line,
+   * then "3 × 5  [ ] kg" and remove, with units in place of the column labels.
+   */
+  @media (max-width: 36rem) {
+    .labels {
+      display: none;
+    }
+    .row {
+      grid-template-columns:
+        var(--size-num-input-narrow) auto var(--size-num-input-narrow) var(--size-num-input-wide)
+        1fr var(--size-control);
+      padding: var(--space-3);
+      border: var(--space-px) solid var(--color-border);
+      border-radius: var(--radius-lg);
+      background: var(--color-surface-raised);
+    }
+    .row .name {
+      grid-column: 1 / -1;
+    }
+    .unit {
+      font: var(--font-caption);
+      display: block;
+      color: var(--color-text-muted);
+    }
+  }
+
   .labels {
     font: var(--font-overline);
     letter-spacing: var(--tracking-wide);
@@ -409,7 +443,7 @@
   }
 
   input {
-    font: var(--font-body);
+    font: var(--font-field);
     width: 100%;
     height: var(--size-control);
     padding: 0 var(--space-2);
@@ -436,8 +470,10 @@
     color: var(--color-text-muted);
   }
 
-  input:hover {
-    border-color: var(--color-text-muted);
+  @media (hover: hover) {
+    input:hover {
+      border-color: var(--color-text-muted);
+    }
   }
 
   input:focus-visible {

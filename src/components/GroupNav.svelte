@@ -117,9 +117,11 @@
       color var(--dur-fast) var(--ease-standard);
   }
 
-  .tab:hover {
-    background: var(--color-control-hover);
-    color: var(--color-text);
+  @media (hover: hover) {
+    .tab:hover {
+      background: var(--color-control-hover);
+      color: var(--color-text);
+    }
   }
 
   .tab:active {

@@ -491,13 +491,15 @@
       background var(--dur-fast) var(--ease-standard);
   }
 
-  .hand-toggle:hover {
-    background: var(--color-control-hover);
-    color: var(--color-text);
-  }
+  @media (hover: hover) {
+    .hand-toggle:hover {
+      background: var(--color-control-hover);
+      color: var(--color-text);
+    }
 
-  .hand-toggle:hover .track {
-    border-color: var(--color-text-muted);
+    .hand-toggle:hover .track {
+      border-color: var(--color-text-muted);
+    }
   }
 
   .hand-toggle:active {
@@ -518,9 +520,11 @@
     background: var(--color-on-primary);
   }
 
-  .hand-toggle[aria-checked='true']:hover .track {
-    border-color: var(--color-primary-hover);
-    background: var(--color-primary-hover);
+  @media (hover: hover) {
+    .hand-toggle[aria-checked='true']:hover .track {
+      border-color: var(--color-primary-hover);
+      background: var(--color-primary-hover);
+    }
   }
 
   .hand-toggle:focus-visible {
@@ -549,9 +553,14 @@
     color: var(--color-text-muted);
   }
 
-  .remove:hover,
   .remove:focus-visible {
     color: var(--color-text);
+  }
+
+  @media (hover: hover) {
+    .remove:hover {
+      color: var(--color-text);
+    }
   }
 
   .values {
@@ -614,7 +623,7 @@
   }
 
   input {
-    font: var(--font-body-sm);
+    font: var(--font-field-sm);
     width: 100%;
     height: var(--size-control-sm);
     padding: 0 var(--space-1-5);
@@ -641,8 +650,10 @@
     color: var(--color-text-muted);
   }
 
-  input:hover {
-    border-color: var(--color-text-muted);
+  @media (hover: hover) {
+    input:hover {
+      border-color: var(--color-text-muted);
+    }
   }
 
   .add:focus-visible {
@@ -689,9 +700,11 @@
     cursor: pointer;
   }
 
-  .add:hover {
-    border-style: solid;
-    background: var(--color-control-hover);
+  @media (hover: hover) {
+    .add:hover {
+      border-style: solid;
+      background: var(--color-control-hover);
+    }
   }
 
   .add:active {

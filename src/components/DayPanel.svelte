@@ -35,9 +35,11 @@
     iso: string
     /** Report a change that can be undone (shown as a toast with Undo). */
     onundoable?: (text: string, undo: () => void) => void
+    /** Phone: show another day from the header (previous, next, today). */
+    onstep?: (iso: string) => void
   }
 
-  let { iso, onundoable }: Props = $props()
+  let { iso, onundoable, onstep }: Props = $props()
 
   let panel: HTMLElement | undefined = $state()
 
@@ -139,7 +141,10 @@
     const target = ['.result input', '.entry input', '.adds .add', '.climbs input[role="combobox"]', '.btn-primary']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
-    target?.focus()
+    // Phone: bring the draft (with its Back row) up under the sticky day header, room for the keyboard below.
+    const reveal = onstep && card ? (card.closest<HTMLElement>('.group-nav') ?? card) : undefined
+    reveal?.scrollIntoView({ block: 'start' })
+    target?.focus({ preventScroll: !!reveal })
   }
 
   async function focusAddRow(kind: 'plan' | 'session') {
@@ -393,6 +398,30 @@
           <p class="eyebrow">{weekdayFmt.format(date)} · Week {isoWeek(iso)}</p>
           <h2 id="drawer-title">{dateFmt.format(date)}</h2>
         </div>
+        {#if onstep}
+          <!-- Phone: step through days without scrolling back up to the month. -->
+          <div class="day-nav">
+            {#if iso !== todayISO()}
+              <button type="button" class="text-btn" onclick={() => onstep(todayISO())}>Today</button>
+            {/if}
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={`Previous day, ${longDayFmt.format(fromISO(prevDay))}`}
+              onclick={() => onstep(prevDay)}
+            >
+              <Icon name="chevron-left" />
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              aria-label={`Next day, ${longDayFmt.format(fromISO(nextDay))}`}
+              onclick={() => onstep(nextDay)}
+            >
+              <Icon name="chevron-right" />
+            </button>
+          </div>
+        {/if}
       </header>
 
       <div class="body">
