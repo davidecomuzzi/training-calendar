@@ -10,6 +10,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "test": "vitest run",
     "tokens": "node scripts/build-tokens.mjs",
+    "icons": "node scripts/build-app-icons.mjs",
     "contrast": "python3 scripts/contrast-check.py"
   },
   "devDependencies": {

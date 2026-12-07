@@ -22,6 +22,7 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 - Type check: `npm run check`
 - Test: `npm test`
 - Regenerate token CSS: `npm run tokens`
+- Regenerate Home Screen icons and manifest: `npm run icons`
 - Contrast check: `npm run contrast`
 
 ## Structure
@@ -54,6 +55,7 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 - `src/components/GroupNav.svelte`: the add box (no background) with Training, Climbing and Assessment as three tabs (Training selected at first, ARIA tabs with arrow keys) over the selected group's categories; a draft replaces the tabs with Back and the group name (the parent keeps the selected tab per section and renders the inside: `ActivityPicker` or the draft). Used by both panels.
 - `src/components/ExerciseList.svelte`: sets × reps × kg editor used on logged sessions and plans (kg only for finger strength assessments). Finger exercises get the stacked layout: name row with a "Per hand" switch, then one value row or L / R rows with inline units (× , kg, RPE on logs), each exercise in its own box.
 - `design/tokens.json` to `src/styles/tokens.css` via `scripts/build-tokens.mjs`.
+- Home Screen app (`docs/decisions/005-mobile-layout.md`): `scripts/build-app-icons.mjs` writes `public/icons/*.png` and `public/manifest.webmanifest` from `favicon.svg` and the `bg` tokens. `public/sw.js` is the offline app shell (registered in `main.ts` in the built app only; page network first, `assets/` cache first, other origins untouched); bump its cache name when its rules change. `main.ts` also calls `navigator.storage.persist()`. The Backup dialog's "On this device" note explains the installed app's separate storage. Test it with `npm run build` and the `training-calendar-build` preview (`vite preview`, port 5190).
 
 ## Design rules
 - Design tokens only. No raw hex colours, spacing, font sizes or shadows in components. Missing value: propose a new token.

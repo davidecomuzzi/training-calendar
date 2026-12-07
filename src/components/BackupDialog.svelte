@@ -29,6 +29,15 @@
   let pending = $state<{ name: string; data: Backup } | null>(null)
   let error = $state('')
   let exported = $state('')
+  /** Where the log lives on this device: the Home Screen app, or a touch browser that may clear it. */
+  let device = $state<'app' | 'browser' | null>(null)
+
+  function whichDevice(): 'app' | 'browser' | null {
+    const installed =
+      matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+    if (installed) return 'app'
+    return matchMedia('(pointer: coarse)').matches ? 'browser' : null
+  }
 
   $effect(() => {
     if (!dialog) return
@@ -36,6 +45,7 @@
       pending = null
       error = ''
       exported = ''
+      device = whichDevice()
       dialog.showModal()
     } else if (!open && dialog.open) dialog.close()
   })
@@ -140,6 +150,25 @@
     </header>
 
     <div class="body">
+      {#if device}
+        <section aria-labelledby="backup-device">
+          <h3 id="backup-device">On this device</h3>
+          {#if device === 'app'}
+            <p>
+              This Home Screen app keeps its own log, apart from the one in Safari. To bring a log over from Safari,
+              {sync.available ? 'connect Dropbox in both, or' : ''} export a backup there and restore it here.
+            </p>
+          {:else}
+            <p>
+              Safari may clear a site’s data when it goes 7 days without a visit. Add this page to your Home Screen
+              (Share › Add to Home Screen) to keep your log, and {sync.available
+                ? 'connect Dropbox or export a backup'
+                : 'export a backup now and then'} to keep a copy.
+            </p>
+          {/if}
+        </section>
+      {/if}
+
       {#if sync.available}
         <section aria-labelledby="backup-sync">
           <h3 id="backup-sync">Dropbox sync</h3>

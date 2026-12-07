@@ -1,6 +1,6 @@
 # Mobile design (plan, 2026-12-07)
 
-Status: phases 1 to 5 built (2026-12-07); phase 6 proposed. Reference device: **iPhone 16** (393 × 852 pt, 3× screen, Dynamic Island). Must also work from 360 pt (small Android, iPhone SE at 375) to 440 pt (Pro Max). When built, the reasons go to `docs/decisions/005-mobile-layout.md` and the open question "Phone layout" closes.
+Status: all six phases built (2026-12-07); Dropbox sign-in from the installed app still to check on the iPhone. Reference device: **iPhone 16** (393 × 852 pt, 3× screen, Dynamic Island). Must also work from 360 pt (small Android, iPhone SE at 375) to 440 pt (Pro Max). Reasons in `docs/decisions/005-mobile-layout.md`.
 
 ## What happens today on an iPhone 16
 
@@ -126,7 +126,7 @@ Height is the limit. Below 30rem tall and wider than tall: Month grid on the lef
 
 ## Home Screen app
 
-- `public/manifest.webmanifest`: name "Training log", `display: standalone`, `orientation: portrait`, `start_url` and `scope` set to `/training-calendar/`, background and theme colours from the `bg` tokens.
+- `public/manifest.webmanifest`: name "Training log", `display: standalone`, `orientation: portrait`, `start_url` and `scope` set to `./` (relative, so it also works locally), background and theme colours from the `bg` tokens.
 - `apple-touch-icon` 180 × 180 PNG (from `favicon.svg`), `theme-color` meta for light and dark, `apple-mobile-web-app-status-bar-style: default` (content under the status bar is handled by the safe area).
 - `navigator.storage.persist()` on start.
 - **Storage is separate**: a Home Screen app on iOS has its own storage, apart from Safari. Data logged in Safari doesn't show in the installed app. The Backup dialog should say so, and Dropbox sync bridges it.
@@ -168,7 +168,7 @@ Each phase ships on its own and leaves desktop unchanged.
 3. **Year view** (built 2026-12-07): mini months, month → Month view. As built (`MiniYear.svelte`): cells from 11 pt (360) to 13 pt (iPhone 16) and 15 pt (430), up to `size-cell-mini`, 2 pt gaps; the year ends about 590 pt down on an iPhone 16. Month cards use `month-card` with hover, pressed and focus states; the month of the day shown in the month view gets the shown-day ring. Each month's name says "December 2026: 2 days logged, 5 days planned, 1 day missed" (`monthSummary` in `cells.ts`). Opening a month keeps the shown day if it is in that month, else today, else the 1st.
 4. **Sheets** (built 2026-12-07): dialogs full screen, Cycle stacked per day, Library two-line rows. As built: one shared rule set in `global.css` for dialogs with the `page-sheet` class (Cycle, Library, Assessments, Backup): full width and `100dvh`, square corners, padded by every safe area, a hairline under the header; each dialog's own frame keeps the header and footer still while the body scrolls. They keep their existing small rise-and-fade entrance rather than a full slide-up. Backup has no footer, so Export stays in its section. Cycle: the week table becomes one bordered block per weekday with the column name inside each cell; Cancel and Add to calendar share the footer's full width. Library: each exercise in its own raised box, the name on the first line and "3 × 5 [ ] kg" with remove on the second (inline units replace the column labels).
 5. **Touch selection** (built 2026-12-07): long-press / Select, selection bar, bulk panel. As built: a long press (500 ms, touch or pen, cancelled by moving more than 10 px or by the page scrolling) on a day in the month view starts selecting with only that day picked; while selecting, a tap toggles a day and a long press picks the range from the last picked or toggled day. "Select days" is a row in the More sheet (the top bar has no room for a Select button at 360 pt); it opens the month view with nothing picked. While selecting, the top bar hides "Year" and the bulk panel replaces the day panel under the grid (no extra sheet). The selection bar docks full width at the bottom (`size-selection-bar` tall plus the home indicator), hint "tap days, or long-press for a range"; the page leaves room for it and the Undo toast sits above it. Day cells have no iOS callout or text selection.
-6. **Home Screen app**: manifest, icons, `storage.persist`, Dropbox sign-in checked on a device; then optionally the offline shell.
+6. **Home Screen app** (built 2026-12-07): manifest, icons, `storage.persist`, offline shell; Dropbox sign-in still to check on a device. As built: `npm run icons` (`scripts/build-app-icons.mjs`, no dependencies) draws the favicon's four squares on the light page background into `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png` (glyph at 66% of the side) and `icon-maskable-512.png` (58%, inside Android's round safe zone), and writes the manifest. `index.html` adds the manifest, touch icon, light and dark `theme-color`, `apple-mobile-web-app-title` and the default status bar style. `public/sw.js` (registered in the built app only): page network first with a 4 s fallback to the kept page, `assets/` cache first, other same-origin files network first with the cache as fallback, other origins untouched; cache lookups ignore `Vary`. Checked with `vite preview`: with the server stopped the app reloads complete. The Backup dialog gains "On this device": in the installed app, that its log is apart from Safari's; in a touch browser, that Safari may clear data after 7 days without a visit, with Share › Add to Home Screen.
 
 ## How it's checked
 
@@ -182,4 +182,3 @@ Each phase ships on its own and leaves desktop unchanged.
 - Bulk panel on the phone: built below the grid in place of the day panel (like desktop); revisit as a sheet if it feels hidden.
 - Swipe between days in the day panel (not only months): nice, but risks fighting horizontal scrolling in exercise boxes. Left out at first.
 - Dropbox OAuth return path in the installed app (see Home Screen app).
-- Offline service worker: worth it if logging at crags without signal happens often.
