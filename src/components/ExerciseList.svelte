@@ -281,6 +281,8 @@
             <span class="title">
               <span class="name">{name}</span>
               {#if loadOnly}<span class="subtitle">1 rep max (1 × 1)</span>{/if}
+              <!-- The last time's values (and a plan's step up) as a subtitle under the name. -->
+              {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
             </span>
             <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(g)}>
               <Icon name="trash" />
@@ -418,7 +420,6 @@
             </div>
           {/each}
           {@render addGroupButton(g, name)}
-          {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
         </li>
       {/each}
     </ul>
@@ -578,7 +579,7 @@
     color: var(--color-text-muted);
   }
 
-  /* Name, then a subtitle under it when there is one ("1 rep max (1 × 1)"). */
+  /* Name, then subtitles under it: "1 rep max (1 × 1)", the Last line. */
   .title {
     flex: 1;
     display: flex;
@@ -727,17 +728,6 @@
     cursor: not-allowed;
   }
 
-  /* Last values, then the planned step right after them. */
-  .entry.stacked .last {
-    justify-content: flex-start;
-    margin-top: 0;
-  }
-
-  .entry.stacked .gain {
-    padding-inline-end: 0;
-    white-space: nowrap;
-  }
-
   /* Remove stays quiet until pointed at or focused. */
   .remove {
     color: var(--color-text-muted);
@@ -769,20 +759,19 @@
     list-style: none;
   }
 
+  /* Under the name: the last values, then the planned step right after them. */
   .last {
     font: var(--font-caption);
-    grid-column: 1 / -1;
     display: flex;
-    justify-content: space-between;
-    gap: var(--space-2);
-    margin-top: calc(-1 * var(--space-1));
+    flex-wrap: wrap;
+    column-gap: var(--space-2);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Under the kg field: the step up from the last weight. */
+  /* The step up from the last weight ("+1 kg"). */
   .gain {
-    padding-inline-end: calc(var(--size-control-sm) + var(--space-1-5));
+    white-space: nowrap;
     font-weight: var(--weight-semibold);
     color: var(--color-success);
   }
