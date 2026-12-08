@@ -1,13 +1,14 @@
 // All app data and every action that changes it. Components never touch
 // localStorage directly; each action saves after it mutates.
 
-import { ACTIVITY_TYPES, GROUP_OF, hasRoutes, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
+import { ACTIVITY_TYPES, GROUP_OF, handsByDefault, hasRoutes, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
 import {
   copyEntries,
   entryFrom,
   isRpe,
   mapWeights,
   mirrorWeaker,
+  splitHands,
   withoutRpe,
   type EntryPatch,
   type Exercise,
@@ -966,7 +967,8 @@ export function entriesOf(o: EntryOwner): ExerciseEntry[] {
  * own): every set group logged for it the last time in that activity before `iso`
  * if any, else one with its defaults; weights follow `withStartWeight` (`planned`: a
  * day's plan, not a log or a cycle pattern). Finger strength assessments get one
- * 1 × 1 entry with an empty load to fill in.
+ * 1 × 1 entry with an empty load to fill in. Finger assessments start per hand
+ * (`handsByDefault`).
  */
 export function entriesForDay(exerciseId: string, iso: string, type?: ActivityType, planned = false): ExerciseEntry[] {
   const x = log.library.find((e) => e.id === exerciseId)
@@ -974,13 +976,14 @@ export function entriesForDay(exerciseId: string, iso: string, type?: ActivityTy
   const t = type ?? x.type
   const prev = lastEntriesBefore(iso, exerciseId, t)
   if (kgOnly(t)) {
-    // An empty load to fill in, per hand if the last assessment of this lift was.
+    // An empty load to fill in for each hand.
     const entry: ExerciseEntry = { ...entryFrom(x), sets: 1, reps: 1, weight: null }
-    if (prev?.entries[0].hands) entry.hands = { left: { reps: 1, weight: null }, right: { reps: 1, weight: null } }
-    return [entry]
+    return [{ ...entry, ...splitHands(entry) }]
   }
   const start = prev ? prev.entries.map((e) => ({ ...withoutRpe(e), id: crypto.randomUUID(), name: x.name })) : [entryFrom(x)]
-  return start.map((e) => withStartWeight(e, t, iso, planned))
+  return start
+    .map((e) => withStartWeight(e, t, iso, planned))
+    .map((e) => (handsByDefault(t) && !e.hands ? { ...e, ...splitHands(e) } : e))
 }
 
 /** First set group of `entriesForDay` (cycle patterns plan one per exercise). */

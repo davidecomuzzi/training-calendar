@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { entryFrom, setHand, splitHands } from './exercises'
+import { entryFrom, joinHands, setHand, splitHands } from './exercises'
 import { blankWeek, expandCycle } from './plan'
 import {
   addEntry,
@@ -342,6 +342,22 @@ describe('assessments', () => {
     expect(exercisesFor('assess-cond-strength')).toEqual(exercisesFor('cond-strength'))
   })
 
+  it('start finger assessments per hand, conditioning ones as one value', () => {
+    const iso = '2029-10-03'
+    const hang = addExercise('endurance')
+    for (const type of ['assess-strength', 'assess-endurance'] as const) {
+      const o = { kind: 'session' as const, iso, id: addSession(iso, type, { draft: true }) }
+      addMissingEntries(o)
+      expect(entriesOf(o).length).toBeGreaterThan(0)
+      for (const e of entriesOf(o)) expect(e.hands).toBeDefined()
+    }
+    const pullUps = { kind: 'session' as const, iso, id: addSession(iso, 'assess-cond-strength', { draft: true }) }
+    addMissingEntries(pullUps)
+    expect(entriesOf(pullUps).length).toBeGreaterThan(0)
+    for (const e of entriesOf(pullUps)) expect(e.hands).toBeUndefined()
+    removeExercise(hang)
+  })
+
   it('record finger strength as 1 × 1 at a load, with history apart from training', () => {
     const [halfCrimp] = exercisesFor('strength')
     const train = { kind: 'session' as const, iso: '2029-09-02', id: addSession('2029-09-02', 'strength') }
@@ -350,8 +366,11 @@ describe('assessments', () => {
     const iso = '2029-09-03'
     const test = { kind: 'session' as const, iso, id: addSession(iso, 'assess-strength', { draft: true }) }
     const entryId = addEntry(test, halfCrimp.id)!
-    expect(entriesOf(test)[0]).toMatchObject({ sets: 1, reps: 1, weight: null })
-    updateEntry(test, entryId, { weight: 42.5 })
+    // Both hands are tested, so the lift starts per hand with empty loads.
+    const empty = { reps: 1, weight: null }
+    expect(entriesOf(test)[0]).toMatchObject({ sets: 1, reps: 1, weight: null, hands: { left: empty, right: empty } })
+    // Joined into one value (the Per hand switch off).
+    updateEntry(test, entryId, { ...joinHands(entriesOf(test)[0]), weight: 42.5 })
 
     // Drafts do not count; training and assessment values stay apart.
     expect(lastEntryBefore('2029-09-10', halfCrimp.id, 'assess-strength')).toBeUndefined()

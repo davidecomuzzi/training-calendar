@@ -136,6 +136,11 @@ export function perHand(type: ActivityType): boolean {
   return own === 'strength' || own === 'endurance' || own === 'power-endurance'
 }
 
+/** Finger assessments test both hands: their exercises start per hand (the switch can still join them). */
+export function handsByDefault(type: ActivityType): boolean {
+  return GROUP_OF[type] === 'assessment' && perHand(type)
+}
+
 export const ACTIVITY_LABEL = Object.fromEntries(ACTIVITIES.map((a) => [a.type, a.label])) as Record<
   ActivityType,
   string
