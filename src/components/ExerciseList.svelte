@@ -65,16 +65,17 @@
   const grouped = $derived(editable && !!onaddgroup && !loadOnly)
 
   /**
-   * Finger exercises: name on its own row with a "Per hand" toggle, values below it
-   * (one row, or a Left and a Right row). Logs also get an optional RPE, except a
-   * 1 rep max (finger strength assessment), which is a single all-out lift.
+   * Every editable list: each exercise in its own box, the name as a subheading, values
+   * below it. Finger exercises add a "Per hand" toggle under the name (values: one row,
+   * or a Left and a Right row) and, on logs, an optional RPE, except a 1 rep max (finger
+   * strength assessment), which is a single all-out lift.
    */
-  const stacked = $derived(editable && !!type && perHand(type))
-  const rated = $derived(stacked && !planned && !loadOnly)
+  const stacked = $derived(editable && !!type)
+  const fingers = $derived(!!type && perHand(type))
+  const rated = $derived(stacked && fingers && !planned && !loadOnly)
 
   /**
-   * Finger assessments test both hands: no Per hand switch, and the exercise name is a
-   * subheading (under the card's overline). A 1 rep max puts "1 rep max (1 × 1)" under
+   * Finger assessments test both hands: no Per hand switch. A 1 rep max puts "1 rep max (1 × 1)" under
    * the name and the Left and Right loads side by side.
    */
   const assessing = $derived(!!type && handsByDefault(type))
@@ -264,7 +265,7 @@
         </li>
       {/each}
     </ul>
-  {:else if entries.length && stacked}
+  {:else if entries.length}
     <!-- No column headings: each field carries its unit ("3 × 5", "20 kg", "RPE 8"). -->
     <ul class="stack">
       {#each groups as g (g.exerciseId)}
@@ -278,14 +279,14 @@
         <li class="entry stacked">
           <div class="title-row">
             <span class="title">
-              <span class="name" class:test-name={assessing}>{name}</span>
+              <span class="name">{name}</span>
               {#if loadOnly}<span class="subtitle">1 rep max (1 × 1)</span>{/if}
             </span>
             <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(g)}>
               <Icon name="trash" />
             </button>
           </div>
-          {#if !assessing}
+          {#if fingers && !assessing}
           <button
             type="button"
             class="hand-toggle"
@@ -421,89 +422,6 @@
         </li>
       {/each}
     </ul>
-  {:else if entries.length}
-    <div class="cols" class:load-only={loadOnly} aria-hidden="true">
-      <span class="col-name">Exercise</span>
-      {#if !loadOnly}
-        <span>Sets</span>
-        <span></span>
-        <span>Reps</span>
-      {/if}
-      <span>kg</span>
-      <span></span>
-    </div>
-    <ul>
-      {#each groups as g (g.exerciseId)}
-        {@const name = entryName(g.entries[0])}
-        {@const prev = lastOf(g)}
-        {@const last = lastText(prev)}
-        {@const gain = gainText(g, prev)}
-        {@const describedBy = last ? `last-${g.entries[0].id}` : undefined}
-        {@const test = assessmentOf(g)}
-        <li class="entry" class:load-only={loadOnly}>
-          {#each g.entries as e, i (e.id)}
-            {@const label = groupName(name, g, i)}
-            {@const share = shareOf(test, e.weight)}
-            {@const shareId = share !== undefined && `share-${e.id}-both`}
-            <!-- One grid row per set group; the name only on the first. -->
-            <div class="grid-row" data-entry={e.id}>
-              <span class="name">{i === 0 ? name : ''}</span>
-              {#if !loadOnly}
-                <input
-                  type="number"
-                  inputmode="numeric"
-                  min="0"
-                  max="99"
-                  aria-label={`${label} sets ${context}`}
-                  aria-describedby={describedBy}
-                  value={e.sets}
-                  oninput={(ev) => set(e, undefined, 'sets', ev.currentTarget.value, 99)}
-                />
-                <span class="times" aria-hidden="true">×</span>
-                <input
-                  type="number"
-                  inputmode="numeric"
-                  min="0"
-                  max="999"
-                  aria-label={`${label} reps ${context}`}
-                  aria-describedby={describedBy}
-                  value={e.reps}
-                  oninput={(ev) => set(e, undefined, 'reps', ev.currentTarget.value, 999)}
-                />
-              {/if}
-              <input
-                type="text"
-                inputmode="decimal"
-                autocomplete="off"
-                placeholder="–"
-                aria-label={`${label} weight in kg ${context}`}
-                aria-describedby={describe(describedBy, shareId)}
-                value={e.weight ?? ''}
-                aria-invalid={bad[key(e, 'kg')] || undefined}
-                oninput={(ev) => setWeight(e, undefined, ev.currentTarget.value)}
-                onkeydown={(ev) => stepWeight(ev, e)}
-              />
-              <button
-                type="button"
-                class="icon-btn small remove"
-                aria-label={`Remove ${label} ${context}`}
-                onclick={() => removeGroup(g, e)}
-              >
-                <Icon name="trash" />
-              </button>
-              {#if shareId}
-                <!-- Its own grid row, in the kg column: this load as a share of the latest assessment. -->
-                <span class="share grid-share" id={shareId}>{share}%<span class="sr-only"> of the last assessment</span></span>
-              {/if}
-            </div>
-          {/each}
-          {#if grouped}
-            <span class="wide">{@render addGroupButton(g, name)}</span>
-          {/if}
-          {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
-        </li>
-      {/each}
-    </ul>
   {/if}
 
   {#if available.length}
@@ -530,10 +448,8 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    container-type: inline-size;
   }
 
-  .cols,
   .entry {
     display: grid;
     grid-template-columns: 1fr var(--size-num-input) auto var(--size-num-input) var(--size-num-input-wide) var(--size-control-sm);
@@ -541,63 +457,12 @@
     gap: var(--space-1-5);
   }
 
-  /* Each set group is one row of the exercise's grid; the add sets button gets a row of its own. */
-  .grid-row {
-    display: contents;
-  }
-
-  /* Each group starts a new grid row, also after a share placed in the kg column. */
-  .grid-row > .name {
-    grid-column: 1;
-  }
-
-  .wide {
-    grid-column: 1 / -1;
-  }
-
-  /*
-   * Column layout in a narrow list (a framed card in the side panel, a phone): the
-   * fields take their full width and the name moves to a line of its own above them,
-   * so it is never squeezed to a few letters. Above 20rem the name keeps at least a
-   * short word's width beside the fields.
-   */
-  @container (max-width: 20rem) {
-    .cols:not(.load-only),
-    .entry:not(.load-only):not(.pick):not(.stacked) {
-      grid-template-columns:
-        var(--size-num-input) auto var(--size-num-input) var(--size-num-input-wide)
-        1fr var(--size-control-sm);
-    }
-
-    .cols:not(.load-only) .col-name {
-      display: none;
-    }
-
-    .entry:not(.load-only) .grid-row > .name {
-      grid-column: 1 / -1;
-    }
-
-    /* Later set groups have no name: their fields start the row. */
-    .entry:not(.load-only) .grid-row > .name:empty {
-      display: none;
-    }
-
-    .entry:not(.load-only) .grid-row > input:first-of-type {
-      grid-column: 1;
-    }
-
-    .entry:not(.load-only) .grid-share {
-      grid-column: 4;
-    }
-  }
-
   /* Pick-only (cycle pattern): name, values as text, remove. */
   .entry.pick {
     grid-template-columns: 1fr auto var(--size-control-sm);
   }
 
-  /* Finger exercises: name row, then values (per hand: a Left and a Right row). */
-  /* Name and remove, then the Per hand switch, then the values: airy rows. */
+  /* Name and remove, then (finger exercises) the Per hand switch, then the values: airy rows. */
   .entry.stacked {
     display: flex;
     flex-direction: column;
@@ -612,7 +477,7 @@
   }
 
 
-  /* Finger exercises: each in its own box (border, raised surface), stacked with a small gap. */
+  /* Each exercise in its own box (border, raised surface), stacked with a small gap. */
   .stack {
     gap: var(--gap-item);
   }
@@ -694,13 +559,6 @@
     text-align: center;
   }
 
-  /* Column layout: a row of its own under the kg field. */
-  .grid-share {
-    grid-column: 5;
-    margin-top: calc(-1 * var(--space-1));
-    text-align: center;
-  }
-
   /* RPE sits at the row's right edge, apart from sets, reps and kg. */
   .field.rpe {
     margin-inline-start: auto;
@@ -720,7 +578,7 @@
     color: var(--color-text-muted);
   }
 
-  /* Finger assessments: the exercise name one step up, a subheading under the card's overline. */
+  /* Name, then a subtitle under it when there is one ("1 rep max (1 × 1)"). */
   .title {
     flex: 1;
     display: flex;
@@ -729,7 +587,8 @@
     min-width: 0;
   }
 
-  .name.test-name {
+  /* The exercise name, one step under the card's overline. */
+  .entry.stacked .name {
     font: var(--font-subheading);
   }
 
@@ -901,19 +760,6 @@
     white-space: nowrap;
   }
 
-  /* Finger strength assessment: name, load, remove. */
-  .cols.load-only,
-  .entry.load-only {
-    grid-template-columns: 1fr var(--size-num-input-wide) var(--size-control-sm);
-  }
-
-  .cols {
-    font: var(--font-overline);
-    letter-spacing: var(--tracking-wide);
-    text-transform: uppercase;
-    color: var(--color-text-muted);
-  }
-
   ul {
     display: flex;
     flex-direction: column;
@@ -946,11 +792,6 @@
     font: var(--font-label);
     min-width: 0;
     overflow-wrap: anywhere;
-  }
-
-  .times {
-    font: var(--font-body-sm);
-    color: var(--color-text-muted);
   }
 
   input {
