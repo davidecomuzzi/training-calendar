@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   /*
    * Side panel while several days are picked: log or plan one activity on all of
    * them at once. Logging goes to picked days up to today, planning to picked days
@@ -100,7 +101,7 @@
 
   async function focusDraft() {
     await tick()
-    panel?.querySelector<HTMLElement>('.add-block.composing .entry input, .add-block.composing .adds .add, .add-block.composing .btn-primary')?.focus()
+    focusTo(panel?.querySelector<HTMLElement>('.add-block.composing .entry input, .add-block.composing .adds .add, .add-block.composing .btn-primary'))
   }
 
   function discard() {

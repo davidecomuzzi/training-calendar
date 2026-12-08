@@ -9,6 +9,7 @@
    */
   import { tick, type Snippet } from 'svelte'
   import { GROUPS, type GroupId } from '../lib/activities'
+  import { focusTo } from '../lib/focus'
   import Icon from './Icon.svelte'
 
   interface Props {
@@ -50,13 +51,13 @@
     e.preventDefault()
     select(GROUPS[to].id)
     await tick()
-    root?.querySelector<HTMLElement>(`#${CSS.escape(tabId(GROUPS[to].id))}`)?.focus()
+    focusTo(root?.querySelector<HTMLElement>(`#${CSS.escape(tabId(GROUPS[to].id))}`))
   }
 
   async function back() {
     ondiscard?.()
     await tick()
-    root?.querySelector<HTMLElement>('.add-btn')?.focus()
+    focusTo(root?.querySelector<HTMLElement>('.add-btn'))
   }
 </script>
 

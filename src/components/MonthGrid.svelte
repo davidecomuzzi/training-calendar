@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   import { tick } from 'svelte'
   import { bar, dayLabel, paint } from '../lib/cells'
   import { addDays, dayOf, weeksOfMonth } from '../lib/dates'
@@ -45,7 +46,7 @@
 
   export async function focusDay(iso: string) {
     await tick()
-    root?.querySelector<HTMLButtonElement>(`[data-iso="${iso}"]`)?.focus()
+    focusTo(root?.querySelector<HTMLButtonElement>(`[data-iso="${iso}"]`))
   }
 
   const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
@@ -198,6 +199,10 @@
       {/each}
     </div>
   {/each}
+  <!-- Always six rows high, so the day panel below stays put from month to month. -->
+  {#each { length: 6 - weeks.length } as _, i (i)}
+    <div class="row filler" aria-hidden="true"></div>
+  {/each}
 </div>
 
 <style>
@@ -218,6 +223,10 @@
     grid-template-columns: repeat(7, var(--cell));
     grid-auto-rows: var(--cell);
     gap: var(--gap);
+  }
+
+  .row.filler {
+    height: var(--cell);
   }
 
   .row.head {

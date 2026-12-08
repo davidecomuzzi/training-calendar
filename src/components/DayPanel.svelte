@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   import { tick } from 'svelte'
   import { addDays, canLog, canPlan, fromISO, isoWeek, todayISO } from '../lib/dates'
   import {
@@ -128,7 +129,7 @@
     unfolded[kind] = !unfolded[kind]
     if (!unfolded[kind]) return
     await tick()
-    panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] [role="tab"][aria-selected="true"]`)?.focus()
+    focusTo(panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] [role="tab"][aria-selected="true"]`))
   }
 
   const showPlanned = $derived(plannable || planningPlans.length > 0)
@@ -141,10 +142,8 @@
     const target = ['.result input', '.entry input', '.adds .add', '.climbs input[role="combobox"]', '.btn-primary']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
-    // Phone: bring the draft (with its Back row) up under the top bar, room for the keyboard below.
-    const reveal = compact && card ? (card.closest<HTMLElement>('.group-nav') ?? card) : undefined
-    reveal?.scrollIntoView({ block: 'start' })
-    target?.focus({ preventScroll: !!reveal })
+    // Touch screens: no field focus (no keyboard popping up) and no scrolling (focusTo).
+    focusTo(target)
   }
 
   async function focusAddRow(kind: 'plan' | 'session') {
@@ -156,7 +155,7 @@
       panel?.querySelector<HTMLButtonElement>(`.group-nav[data-kind="${kind}"] ${tab}`) ||
       panel?.querySelector<HTMLButtonElement>(`.add-toggle[data-kind="${kind}"]`) ||
       panel?.querySelector<HTMLButtonElement>(`.group-nav ${tab}`)
-    row?.focus()
+    focusTo(row)
   }
 
   /**
@@ -207,7 +206,7 @@
     const target = ['.btn-primary', '.entry input', '.text-btn']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
-    target?.focus()
+    focusTo(target)
   }
 
   function plan(type: ActivityType) {

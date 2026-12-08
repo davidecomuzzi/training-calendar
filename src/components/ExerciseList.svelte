@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   import { tick } from 'svelte'
   import { GROUP_OF, handsByDefault, kgOnly, perHand, type ActivityType } from '../lib/activities'
   import {
@@ -196,15 +197,15 @@
     // Editable: straight to the first value. Pick-only: on the next add button to add another,
     // or, once every exercise is added, on the new row's remove button.
     const buttons = addButtons()
-    if (id && editable) root?.querySelector<HTMLInputElement>(`[data-entry="${id}"] input`)?.focus()
-    else if (buttons.length) buttons[Math.min(index, buttons.length - 1)].focus()
-    else root?.querySelector<HTMLButtonElement>(`[data-entry="${id}"] button`)?.focus()
+    if (id && editable) focusTo(root?.querySelector<HTMLInputElement>(`[data-entry="${id}"] input`))
+    else if (buttons.length) focusTo(buttons[Math.min(index, buttons.length - 1)])
+    else focusTo(root?.querySelector<HTMLButtonElement>(`[data-entry="${id}"] button`))
   }
 
   async function addGroup(g: EntryGroup) {
     const id = onaddgroup?.(g.entries[g.entries.length - 1].id)
     await tick()
-    root?.querySelector<HTMLInputElement>(`[data-entry="${id}"] input`)?.focus()
+    focusTo(root?.querySelector<HTMLInputElement>(`[data-entry="${id}"] input`))
   }
 
   /** Removes the whole exercise: every set group. */
@@ -213,7 +214,7 @@
     await tick()
     // Back on the exercise's own add button, now offered again.
     const button = root?.querySelector<HTMLButtonElement>(`.add[data-exercise="${g.exerciseId}"]`) ?? addButtons()[0]
-    button?.focus()
+    focusTo(button)
   }
 
   /** Removes one set group; the last one left removes the exercise. */
@@ -221,7 +222,7 @@
     if (g.entries.length === 1) return remove(g)
     onremove(e.id)
     await tick()
-    root?.querySelector<HTMLButtonElement>(`.add-group[data-exercise="${g.exerciseId}"]`)?.focus()
+    focusTo(root?.querySelector<HTMLButtonElement>(`.add-group[data-exercise="${g.exerciseId}"]`))
   }
 </script>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   import { addDays, clampToYear, dayOf, weeksOfMonth, type Day } from '../lib/dates'
   import { bar, dayLabel, paint } from '../lib/cells'
   import { openPlanTypes, typesOn } from '../lib/store.svelte'
@@ -47,7 +48,7 @@
 
   export function focusDay(iso: string) {
     focusIso = iso
-    root?.querySelector<HTMLButtonElement>(`[data-iso="${iso}"]`)?.focus()
+    focusTo(root?.querySelector<HTMLButtonElement>(`[data-iso="${iso}"]`))
   }
 
   const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }

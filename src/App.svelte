@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from './lib/focus'
   import { onMount, tick } from 'svelte'
   import { MediaQuery, SvelteSet } from 'svelte/reactivity'
   import AssessmentsDialog from './components/AssessmentsDialog.svelte'
@@ -198,7 +199,7 @@
     backup = false
     await tick()
     if (document.activeElement && document.activeElement !== document.body) return
-    document.querySelector<HTMLButtonElement>('button.settings, button.more')?.focus()
+    focusTo(document.querySelector<HTMLButtonElement>('button.settings, button.more'))
   }
 
   // Dropbox sync: on start, show the Backup dialog when sign-in failed or a copy must be chosen.
@@ -552,8 +553,12 @@
     background: var(--color-bg);
   }
 
+  /* As wide as the longest month ("September 2026"), centred, so the › arrow never moves between months. */
   .bar-title {
     font: var(--font-heading);
+    flex: 0 1 var(--size-bar-title);
+    min-width: 0;
+    text-align: center;
     margin: 0;
     padding-inline: var(--space-1);
     letter-spacing: normal;
