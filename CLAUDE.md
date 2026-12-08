@@ -75,7 +75,7 @@ The folder is iCloud-synced. `node_modules` must be excluded from iCloud, or Nod
 
 ## Accessibility
 - Native elements first (`<button>`, `<dialog>`, radio inputs).
-- Everything works with keyboard only; focus always visible.
+- Everything works with keyboard only; focus always visible (except on touch-only screens, `hover: none` and `pointer: coarse`, where `global.css` hides focus rings).
 - Text 4.5:1, UI parts 3:1 (`npm run contrast`). Respect `prefers-reduced-motion`.
 
 ## Privacy

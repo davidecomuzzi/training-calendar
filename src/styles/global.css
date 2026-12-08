@@ -569,3 +569,22 @@ body {
     padding: var(--gap-item) var(--inset-card);
   }
 }
+
+/*
+ * Touch-only screens: no focus rings. A tap already shows what was touched (pressed state, keyboard,
+ * caret), and focus moved by the app (a new draft's first field, a dialog) drew rings nobody asked for.
+ * Mouse and keyboard keep every ring; !important outranks the components' scoped focus rules.
+ */
+@media (hover: none) and (pointer: coarse) {
+  :focus-visible,
+  .style:has(input:focus-visible),
+  .focus-option:has(input:focus-visible),
+  input:focus-visible ~ ul .option.active {
+    outline: none !important;
+  }
+
+  input:not([aria-invalid='true']):focus-visible,
+  select:focus-visible {
+    border-color: var(--color-border-strong) !important;
+  }
+}
