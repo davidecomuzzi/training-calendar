@@ -2,7 +2,8 @@
   /*
    * Training, Climbing and Assessment as three tabs in the add box (no background), the
    * selected group's categories shown below them (Training at first). While a draft
-   * is being written, the tabs give way to Back above it (the draft card carries the title). Shared by the
+   * is being written the tabs stay, with Back above the draft in the tab panel (the draft
+   * card carries the title); another tab drops the draft and shows its categories. Shared by the
    * day panel and the bulk panel; the parent keeps which tab is selected and renders
    * what goes inside.
    */
@@ -14,7 +15,7 @@
     kind: 'plan' | 'session'
     /** Selected group. */
     current: GroupId
-    /** A draft is open in the group: Back discards it and shows the categories again. */
+    /** A draft is open in the group: Back (or another tab) discards it and shows the categories again. */
     drafting?: boolean
     /** Name of the tab list and the draft box, e.g. "Log" or "Plan on 3 days". */
     label: string
@@ -32,6 +33,13 @@
   const tabId = (id: GroupId) => `${uid}-tab-${id}`
   const panelId = `${uid}-panel`
 
+  /** Selects a group; while drafting, another group drops the draft first (as Back does). */
+  function select(id: GroupId) {
+    if (id === group.id) return
+    if (drafting) ondiscard?.()
+    onselect(id)
+  }
+
   /** Arrow keys, Home and End move between tabs and select them (automatic activation). */
   async function onkeydown(e: KeyboardEvent) {
     const i = GROUPS.findIndex((g) => g.id === group.id)
@@ -40,7 +48,7 @@
       e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1
     if (to < 0) return
     e.preventDefault()
-    onselect(GROUPS[to].id)
+    select(GROUPS[to].id)
     await tick()
     root?.querySelector<HTMLElement>(`#${CSS.escape(tabId(GROUPS[to].id))}`)?.focus()
   }
@@ -53,47 +61,49 @@
 </script>
 
 <div class="add-block group-nav" class:composing={drafting} data-kind={kind} data-group={group.id} bind:this={root}>
-  {#if drafting}
-    <!-- The draft replaces the tabs; Back drops it and brings them back. -->
-    <div class="draft-head">
-      <button type="button" class="text-btn back" aria-label={`Back, discards this ${kind === 'plan' ? 'plan' : 'log'}`} onclick={back}>
-        <Icon name="arrow-left" />
-        Back
+  <div class="tabs" role="tablist" aria-label={label}>
+    {#each GROUPS as g (g.id)}
+      {@const selected = g.id === group.id}
+      <button
+        type="button"
+        role="tab"
+        class="tab"
+        id={tabId(g.id)}
+        aria-selected={selected}
+        aria-controls={panelId}
+        tabindex={selected ? 0 : -1}
+        onclick={() => select(g.id)}
+        {onkeydown}
+      >
+        {g.label}
       </button>
-    </div>
-    {@render children(group.id)}
-  {:else}
-    <div class="tabs" role="tablist" aria-label={label}>
-      {#each GROUPS as g (g.id)}
-        {@const selected = g.id === group.id}
-        <button
-          type="button"
-          role="tab"
-          class="tab"
-          id={tabId(g.id)}
-          aria-selected={selected}
-          aria-controls={panelId}
-          tabindex={selected ? 0 : -1}
-          onclick={() => onselect(g.id)}
-          {onkeydown}
-        >
-          {g.label}
+    {/each}
+  </div>
+  <div class="tab-panel" id={panelId} role="tabpanel" aria-labelledby={tabId(group.id)}>
+    {#if drafting}
+      <!-- Back above the draft drops it and brings the categories back. -->
+      <div class="draft-head">
+        <button type="button" class="text-btn back" aria-label={`Back, discards this ${kind === 'plan' ? 'plan' : 'log'}`} onclick={back}>
+          <Icon name="arrow-left" />
+          Back
         </button>
-      {/each}
-    </div>
-    <div class="tab-panel" id={panelId} role="tabpanel" aria-labelledby={tabId(group.id)}>
-      {@render children(group.id)}
-    </div>
-  {/if}
+      </div>
+    {/if}
+    {@render children(group.id)}
+  </div>
 </div>
 
 <style>
   /* The segmented tabs (`.tabs`, `.tab`) are shared: see global.css. */
 
   /* Tabs and their panel are blocks of one container: gap-group apart, like the categories
-     inside the panel. Back and its draft stay an item apart (the add block's gap-item). */
-  .group-nav:not(.composing) {
+     inside the panel. Back and its draft stay an item apart. */
+  .add-block.group-nav {
     gap: var(--gap-group);
+  }
+
+  .composing .tab-panel {
+    gap: var(--gap-item);
   }
 
   .tab-panel {

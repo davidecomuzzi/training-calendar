@@ -387,7 +387,7 @@ body {
   }
 }
 
-/* The add box (GroupNav), with no box of its own: the group tabs over its categories, or Back over a draft being written. */
+/* The add box (GroupNav), with no box of its own: the group tabs over its categories, or over Back and a draft being written. */
 .panel .add-block {
   display: flex;
   flex-direction: column;
