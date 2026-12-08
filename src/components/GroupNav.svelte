@@ -2,29 +2,27 @@
   /*
    * Training, Climbing and Assessment as three tabs in the add box (no background), the
    * selected group's categories shown below them (Training at first). While a draft
-   * is being written, the tabs give way to Back above it (the draft card carries the title). Shared by the
+   * is being written, the tabs give way to it (its Cancel button drops it). Shared by the
    * day panel and the bulk panel; the parent keeps which tab is selected and renders
    * what goes inside.
    */
   import { tick, type Snippet } from 'svelte'
   import { GROUPS, type GroupId } from '../lib/activities'
-  import Icon from './Icon.svelte'
 
   interface Props {
     kind: 'plan' | 'session'
     /** Selected group. */
     current: GroupId
-    /** A draft is open in the group: Back discards it and shows the categories again. */
+    /** A draft is open in the group: it replaces the tabs and categories. */
     drafting?: boolean
     /** Name of the tab list and the draft box, e.g. "Log" or "Plan on 3 days". */
     label: string
     onselect: (group: GroupId) => void
-    ondiscard?: () => void
     /** What the selected group shows: its categories, or the draft. */
     children: Snippet<[GroupId]>
   }
 
-  let { kind, current, drafting = false, label, onselect, ondiscard, children }: Props = $props()
+  let { kind, current, drafting = false, label, onselect, children }: Props = $props()
 
   const uid = $props.id()
   let root: HTMLElement | undefined = $state()
@@ -44,23 +42,11 @@
     await tick()
     root?.querySelector<HTMLElement>(`#${CSS.escape(tabId(GROUPS[to].id))}`)?.focus()
   }
-
-  async function back() {
-    ondiscard?.()
-    await tick()
-    root?.querySelector<HTMLElement>('.add-btn')?.focus()
-  }
 </script>
 
 <div class="add-block group-nav" class:composing={drafting} data-kind={kind} data-group={group.id} bind:this={root}>
   {#if drafting}
-    <!-- The draft replaces the tabs; Back drops it and brings them back. -->
-    <div class="draft-head">
-      <button type="button" class="text-btn back" aria-label={`Back, discards this ${kind === 'plan' ? 'plan' : 'log'}`} onclick={back}>
-        <Icon name="arrow-left" />
-        Back
-      </button>
-    </div>
+    <!-- The draft replaces the tabs; its Cancel drops it and brings them back. -->
     {@render children(group.id)}
   {:else}
     <div class="tabs" role="tablist" aria-label={label}>
@@ -91,7 +77,7 @@
   /* The segmented tabs (`.tabs`, `.tab`) are shared: see global.css. */
 
   /* Tabs and their panel are blocks of one container: gap-group apart, like the categories
-     inside the panel. Back and its draft stay an item apart (the add block's gap-item). */
+     inside the panel. */
   .group-nav:not(.composing) {
     gap: var(--gap-group);
   }
@@ -100,19 +86,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--gap-group);
-  }
-
-  /* Back on its own line above the draft; its arrow lines up with the card's title. */
-  .draft-head {
-    display: flex;
-  }
-
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    /* The text button's padding is only for its hover area. */
-    margin-inline-start: calc(-1 * var(--space-2));
   }
 
 </style>

@@ -269,7 +269,11 @@
         {@const test = assessmentOf(g)}
         <li class="entry stacked">
           <div class="title-row">
-            <span class="name">{name}</span>
+            <!-- The name, then the last values right under it. -->
+            <span class="title">
+              <span class="name">{name}</span>
+              {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
+            </span>
             <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(g)}>
               <Icon name="trash" />
             </button>
@@ -306,7 +310,7 @@
                 {#each rowsOf(e) as row (row.hand ?? 'both')}
                   {@const share = shareOf(test, row.weight, row.hand)}
                   {@const shareId = share !== undefined && `share-${e.id}-${row.hand ?? 'both'}`}
-                  <div class="value-row" class:has-share={share !== undefined}>
+                  <div class="value-row">
                     {#if loadOnly}
                       <!-- A 1 rep max: sets and reps are fixed, so they are shown, not edited. -->
                       <span class="max-label">1 rep max</span>
@@ -336,7 +340,8 @@
                         oninput={(ev) => set(e, row.hand, 'reps', ev.currentTarget.value, 999)}
                       />
                     {/if}
-                    <span class="field">
+                    <!-- One field: "49 kg", then a divider and its share of the latest assessment, "89%". -->
+                    <label class="box kg-box">
                       <input
                         type="text"
                         class="kg"
@@ -351,21 +356,22 @@
                         onkeydown={(ev) => stepWeight(ev, e, row.hand)}
                       />
                       <span class="unit" aria-hidden="true">kg</span>
-                      {#if shareId}
-                        <!-- Under the kg field: this load as a share of the latest assessment. -->
-                        <span class="share" id={shareId}>{share}%<span class="sr-only"> of the last assessment</span></span>
+                      {#if shareId && test}
+                        <span class="share" id={shareId}>
+                          {share}%<span class="sr-only">{' of the latest assessment'}</span>
+                        </span>
                       {/if}
-                    </span>
+                    </label>
                     <!-- After the load, so the fields stay put when Per hand is switched; RPE stays at the right edge. -->
                     {#if row.hand}
                       <span class="hand" title={HAND_LABEL[row.hand]} aria-hidden="true">{HAND_LABEL[row.hand][0]}</span>
                     {/if}
                     {#if rated}
-                      <span class="field rpe">
+                      <!-- Boxed like the others, the word first: "RPE 8". -->
+                      <label class="box rpe">
                         <span class="unit" aria-hidden="true">RPE</span>
                         <input
                           type="text"
-                          class="short"
                           inputmode="decimal"
                           autocomplete="off"
                           placeholder="–"
@@ -375,7 +381,7 @@
                           aria-invalid={bad[key(e, 'rpe', row.hand)] || undefined}
                           oninput={(ev) => setRpe(e, row.hand, ev.currentTarget.value)}
                         />
-                      </span>
+                      </label>
                     {/if}
                   </div>
                 {/each}
@@ -383,7 +389,6 @@
             </div>
           {/each}
           {@render addGroupButton(g, name)}
-          {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
         </li>
       {/each}
     </ul>
@@ -413,7 +418,8 @@
             {@const shareId = share !== undefined && `share-${e.id}-both`}
             <!-- One grid row per set group; the name only on the first. -->
             <div class="grid-row" data-entry={e.id}>
-              <span class="name">{i === 0 ? name : ''}</span>
+              <!-- The name and the last values under it, on the first group only (empty on later ones). -->
+              <span class="name">{#if i === 0}<span>{name}</span>{@render lastLine(last, gain, `last-${g.entries[0].id}`)}{/if}</span>
               {#if !loadOnly}
                 <input
                   type="number"
@@ -466,7 +472,6 @@
           {#if grouped}
             <span class="wide">{@render addGroupButton(g, name)}</span>
           {/if}
-          {@render lastLine(last, gain, `last-${g.entries[0].id}`)}
         </li>
       {/each}
     </ul>
@@ -577,8 +582,17 @@
     gap: var(--space-1-5);
   }
 
-  .title-row .name {
+  .title-row .title {
     flex: 1;
+  }
+
+  /* Name, then the last values under it: parts of one item. */
+  .title,
+  .grid-row > .name {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-related);
+    min-width: 0;
   }
 
   /* Finger exercises: each in its own box (border, raised surface), stacked with a small gap. */
@@ -619,33 +633,12 @@
     color: var(--color-text-muted);
   }
 
+  /* Long values in the narrowest list: RPE wraps to a line of its own (still at the right) rather than overflow. */
   .value-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
-  }
-
-  /* A field and its unit sit close together; tight enough for a framed card in the narrowest panel. */
-  .field {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-0-5);
-    margin-inline-start: var(--space-1);
-  }
-
-  /* Fields may give up a few pixels in the narrowest panel rather than overflow the card. */
-  .value-row input {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-
-  /* The share sits under the kg field (out of the flow, so the row's fields stay centred); the row makes room for it. */
-  .field {
-    position: relative;
-  }
-
-  .value-row.has-share {
-    padding-bottom: var(--space-4);
   }
 
   .share {
@@ -655,12 +648,91 @@
     white-space: nowrap;
   }
 
-  .field .share {
-    position: absolute;
-    top: calc(100% + var(--space-0-5));
-    left: 0;
-    width: var(--size-num-input);
-    text-align: center;
+  /*
+   * Finger exercises: kg and RPE are boxes drawn like inputs, each as wide as what it
+   * holds: "49 kg | 85%", "RPE 8". The input inside has no frame of its own; the box takes
+   * its hover, focus and invalid states.
+   */
+  .box {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: var(--size-control-sm);
+    padding-inline: var(--space-1-5);
+    border: var(--space-px) solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    cursor: text;
+  }
+
+  /* A narrow list (phones, the narrowest panel): tighter boxes, so a per hand row fits. */
+  @container (max-width: 20rem) {
+    .box {
+      padding-inline: var(--space-1);
+    }
+  }
+
+  /* kg a little apart from the reps. */
+  .kg-box {
+    margin-inline-start: var(--space-1);
+  }
+
+  /* The input fits its number, so "49 kg" reads as one; without field sizing it keeps a fixed
+     width with the number against its word. */
+  .value-row .box input {
+    flex: none;
+    width: var(--size-num-input-narrow);
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: end;
+  }
+
+  @supports (field-sizing: content) {
+    .value-row .box input {
+      field-sizing: content;
+      width: auto;
+      min-width: var(--space-2);
+      text-align: start;
+    }
+  }
+
+  .box input:focus-visible {
+    outline: none;
+  }
+
+  /* "| 89%" right after the unit: a hairline divider, then the share. */
+  .kg-box .share {
+    flex: none;
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    margin-block: var(--space-1-5);
+    margin-inline-start: var(--space-1);
+    padding-inline-start: var(--space-1-5);
+    border-inline-start: var(--space-px) solid var(--color-border-strong);
+  }
+
+  @media (hover: hover) {
+    .box:hover {
+      border-color: var(--color-text-muted);
+    }
+  }
+
+  .box:has(input:focus-visible) {
+    border-color: var(--color-focus-ring);
+    outline: var(--space-px) solid var(--color-focus-ring);
+    outline-offset: 0;
+  }
+
+  .box:has(input[aria-invalid='true']) {
+    border-color: var(--color-danger);
+  }
+
+  .box:has(input[aria-invalid='true']:focus-visible) {
+    outline-color: var(--color-danger);
   }
 
   /* Column layout: a row of its own under the kg field. */
@@ -671,16 +743,15 @@
   }
 
   /* RPE sits at the row's right edge, apart from sets, reps and kg. */
-  .field.rpe {
+  .box.rpe {
     margin-inline-start: auto;
   }
 
+  /* Sets and reps: plain number fields that may give up a few pixels in the narrowest panel. */
   .value-row input.short {
+    flex: 0 1 auto;
     width: var(--size-num-input-narrow);
-  }
-
-  .value-row input.kg {
-    width: var(--size-num-input);
+    min-width: 0;
   }
 
   .unit {
@@ -799,17 +870,6 @@
     cursor: not-allowed;
   }
 
-  /* Last values, then the planned step right after them. */
-  .entry.stacked .last {
-    justify-content: flex-start;
-    margin-top: 0;
-  }
-
-  .entry.stacked .gain {
-    padding-inline-end: 0;
-    white-space: nowrap;
-  }
-
   /* Remove stays quiet until pointed at or focused. */
   .remove {
     color: var(--color-text-muted);
@@ -854,22 +914,20 @@
     list-style: none;
   }
 
+  /* Under the exercise name: the last values, then the planned step right after them. */
   .last {
     font: var(--font-caption);
-    grid-column: 1 / -1;
     display: flex;
-    justify-content: space-between;
-    gap: var(--space-2);
-    margin-top: calc(-1 * var(--space-1));
+    flex-wrap: wrap;
+    column-gap: var(--space-2);
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
   }
 
-  /* Under the kg field: the step up from the last weight. */
   .gain {
-    padding-inline-end: calc(var(--size-control-sm) + var(--space-1-5));
     font-weight: var(--weight-semibold);
     color: var(--color-success);
+    white-space: nowrap;
   }
 
   /* Names wrap instead of being cut off in the narrow side panel. */
@@ -877,6 +935,12 @@
     font: var(--font-label);
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  /* In the log and plan editors the name heads its exercise, a step above the values. */
+  .title .name,
+  .grid-row > .name > :first-child {
+    font: var(--font-subheading);
   }
 
   .times {

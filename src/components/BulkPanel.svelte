@@ -7,7 +7,7 @@
    * like the day panel, to choose the exercises that every picked day gets.
    */
   import { onDestroy, tick, untrack } from 'svelte'
-  import { ACTIVITY_LABEL, GROUP_OF, PLAN_STEP_KG, progresses, type ActivityType, type GroupId } from '../lib/activities'
+  import { ACTIVITY_LABEL, CATEGORY_LABEL, GROUP_OF, PLAN_STEP_KG, progresses, type ActivityType, type GroupId } from '../lib/activities'
   import { canLog, canPlan, todayISO } from '../lib/dates'
   import {
     addMissingEntries,
@@ -23,6 +23,7 @@
   } from '../lib/store.svelte'
   import ActivityPicker from './ActivityPicker.svelte'
   import GroupNav from './GroupNav.svelte'
+  import Icon from './Icon.svelte'
   import SessionCard from './SessionCard.svelte'
 
   interface Props {
@@ -103,10 +104,13 @@
     panel?.querySelector<HTMLElement>('.add-block.composing .entry input, .add-block.composing .adds .add, .add-block.composing .btn-primary')?.focus()
   }
 
-  function discard() {
+  /** Back or Cancel on the draft: drops it; the categories show again, focus on the first. */
+  async function discard() {
     if (!drafting) return
     removePlan(drafting.iso, drafting.id)
     drafting = null
+    await tick()
+    panel?.querySelector<HTMLElement>('.group-nav[data-kind="plan"] .add-btn')?.focus()
   }
 
   /** Confirms the draft and plans its exercises on every other picked day. */
@@ -157,7 +161,6 @@
             drafting={!!draft}
             label={`${kind === 'plan' ? 'Plan' : 'Log'} on ${days(count)}`}
             onselect={(g) => (section[kind] = g)}
-            ondiscard={discard}
           >
             {#snippet children(group: GroupId)}
               {#if draft}
@@ -169,6 +172,7 @@
                   status=""
                   primary={{ label: `Plan on ${days(planTargets.length)}`, run: applyDraft }}
                   onremove={discard}
+                  oncancel={discard}
                 />
                 {#if progresses(draft.type) && planTargets.length > 1}
                   <p class="hint">
@@ -186,7 +190,15 @@
 
         {#if planDays.length}
           <section class="section" aria-labelledby="bulk-planning-title">
-            <h3 class="section-title" id="bulk-planning-title">Planning on {days(planDays.length)}</h3>
+            {#if drafting}
+              <button type="button" class="text-btn back" aria-label="Back, discards this plan" onclick={discard}>
+                <Icon name="arrow-left" />
+                Back
+              </button>
+            {/if}
+            <h3 class="section-title" id="bulk-planning-title">
+              {drafting ? CATEGORY_LABEL[drafting.type] : 'Planning'} on {days(planDays.length)}
+            </h3>
             {@render accordions('plan', plan, planDays.length)}
           </section>
         {/if}

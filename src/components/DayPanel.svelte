@@ -24,7 +24,7 @@
     type Plan,
     type Session,
   } from '../lib/store.svelte'
-  import { GROUP_OF, type GroupId } from '../lib/activities'
+  import { CATEGORY_LABEL, GROUP_OF, type GroupId } from '../lib/activities'
   import ActivityPicker from './ActivityPicker.svelte'
   import GroupNav from './GroupNav.svelte'
   import Icon from './Icon.svelte'
@@ -141,7 +141,7 @@
     const target = ['.result input', '.entry input', '.adds .add', '.climbs input[role="combobox"]', '.btn-primary']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
-    // Phone: bring the draft (with its Back row) up under the sticky day header, room for the keyboard below.
+    // Phone: bring the draft up under the sticky day header, room for the keyboard below.
     const reveal = onstep && card ? (card.closest<HTMLElement>('.group-nav') ?? card) : undefined
     reveal?.scrollIntoView({ block: 'start' })
     target?.focus({ preventScroll: !!reveal })
@@ -182,12 +182,15 @@
     focusCard(id)
   }
 
-  /** Back from a draft in the add box: drops it; its group's categories show again. */
-  function discard() {
+  /** Back or Cancel on a draft in the add box: drops it; its group's categories show again, focus on the first. */
+  async function discard() {
     if (!open) return
-    if (open.kind === 'plan') removePlan(iso, open.id)
+    const kind = open.kind
+    if (kind === 'plan') removePlan(iso, open.id)
     else removeSession(iso, open.id)
     composing = null
+    await tick()
+    panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] .add-btn`)?.focus()
   }
 
   /** Confirming in the add box closes it (its tab shows again); the card shows in its section. */
@@ -276,7 +279,6 @@
     drafting={!!draft}
     label={kind === 'plan' ? 'Plan' : 'Log'}
     onselect={(g) => (section[kind] = g)}
-    ondiscard={discard}
   >
     {#snippet children(group: GroupId)}
       {#if composingPlan && kind === 'plan'}
@@ -320,6 +322,7 @@
       removePlan(iso, p.id)
       focusAddRow('plan')
     }}
+    oncancel={embedded ? discard : undefined}
   />
 {/snippet}
 
@@ -354,6 +357,7 @@
       removeSession(iso, x.id)
       focusAddRow('session')
     }}
+    oncancel={embedded ? discard : undefined}
   />
 {/snippet}
 
@@ -371,8 +375,15 @@
 {#snippet planningSection()}
   <!-- Section title, then plan cards (drafts; confirmed too on future days), then the add box, folded when there are cards. -->
   <section class="section" aria-labelledby="planning-title">
-    <h3 class="section-title" id="planning-title">Planning</h3>
-    {#if planningPlans.length}
+    <!-- A draft in the add box takes the section over: Back above, its category as the title, the other cards wait. -->
+    {#if composingPlan}
+      <button type="button" class="text-btn back" aria-label="Back, discards this plan" onclick={discard}>
+        <Icon name="arrow-left" />
+        Back
+      </button>
+    {/if}
+    <h3 class="section-title" id="planning-title">{composingPlan ? CATEGORY_LABEL[composingPlan.type] : 'Planning'}</h3>
+    {#if planningPlans.length && !composingPlan}
       <div class="card-list">
         {#each planningPlans as p (p.id)}
           {@render planCard(p, false)}
@@ -426,15 +437,24 @@
 
         {#if showLogged}
           <section class="section" aria-labelledby="logging-title">
-            <h3 class="section-title" id="logging-title">Logging</h3>
-            {#each plannedItems as item (item.kind === 'plan' ? item.plan.id : item.session.id)}
-              {#if item.kind === 'plan'}
-                {@render planCard(item.plan, false)}
-              {:else}
-                {@render sessionCard(item.session, false)}
-              {/if}
-            {/each}
-            {@render loggedList()}
+            <!-- A draft in the add box takes the section over: Back above, its category as the title, the other cards wait. -->
+            {#if composingSession}
+              <button type="button" class="text-btn back" aria-label="Back, discards this log" onclick={discard}>
+                <Icon name="arrow-left" />
+                Back
+              </button>
+            {/if}
+            <h3 class="section-title" id="logging-title">{composingSession ? CATEGORY_LABEL[composingSession.type] : 'Logging'}</h3>
+            {#if !composingSession}
+              {#each plannedItems as item (item.kind === 'plan' ? item.plan.id : item.session.id)}
+                {#if item.kind === 'plan'}
+                  {@render planCard(item.plan, false)}
+                {:else}
+                  {@render sessionCard(item.session, false)}
+                {/if}
+              {/each}
+              {@render loggedList()}
+            {/if}
             <!-- Logging more: folded under the cards when the day has any. -->
             {#if loggable}{@render addAccordions('session', log)}{/if}
           </section>

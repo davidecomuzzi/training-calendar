@@ -286,6 +286,14 @@ body {
   border-top: var(--space-px) solid var(--color-border);
 }
 
+/* Back above a section taken over by a draft: drops the draft. Its arrow lines up with
+   the title below; the text button's padding is only for its hover area. */
+.panel .back {
+  align-self: flex-start;
+  gap: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+
 /* Section titles ("Logging", "Planning") rank under the date (title) and above the
    category names in the add box (subheading). */
 .panel .section-title {

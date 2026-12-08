@@ -1,7 +1,7 @@
 <script lang="ts">
   // One card for both faces of a training: a plan and a logged session.
   // Draft: editable, dashed, with a Confirm action. Confirmed: read-only summary.
-  import { ACTIVITY_LABEL, CATEGORY_LABEL, GROUP_OF, hasRoutes, kgOnly, type ActivityType } from '../lib/activities'
+  import { ACTIVITY_LABEL, CATEGORY_LABEL, GROUP_OF, hasRoutes, kgOnly, OPTION_LABEL, type ActivityType } from '../lib/activities'
   import {
     addClimb,
     addEntry,
@@ -49,14 +49,16 @@
     /** Reopen a confirmed card for editing. */
     onedit?: () => void
     onremove: () => void
+    /** A draft in the add box: Cancel under the primary button drops it. */
+    oncancel?: () => void
     /**
-     * Shown inside the add box: no frame of its own, no remove (the box's Back drops it),
-     * with the same overline title as every card.
+     * Shown inside the add box: no frame of its own, no remove (Cancel drops it),
+     * titled with the category button just picked ("STRENGTH", "INDOOR").
      */
     embedded?: boolean
   }
 
-  let { owner, type, draft, status, primary, earlier, later, onedit, onremove, embedded = false }: Props = $props()
+  let { owner, type, draft, status, primary, earlier, later, onedit, onremove, oncancel, embedded = false }: Props = $props()
 
   const label = $derived(ACTIVITY_LABEL[type])
   const what = $derived(owner.kind === 'plan' ? 'planned' : 'logged')
@@ -67,9 +69,16 @@
    * "TRAINING", "CLIMBING", "BOULDERING" or "ASSESSMENT" (the colour and the contents say which; the card's accessible
    * name says it in full), and the values in the text colour. Training and assessments
    * name their group; climbing names its category, "Climbing" or "Bouldering".
+   * Inside the add box the title is the button just picked instead: "Strength", "Indoor".
    */
   const kind = $derived(
-    GROUP_OF[type] === 'assessment' ? 'Assessment' : GROUP_OF[type] === 'training' ? 'Training' : CATEGORY_LABEL[type],
+    embedded
+      ? OPTION_LABEL[type]
+      : GROUP_OF[type] === 'assessment'
+        ? 'Assessment'
+        : GROUP_OF[type] === 'training'
+          ? 'Training'
+          : CATEGORY_LABEL[type],
   )
   /** Finger strength assessments are a 1 rep max: 1 × 1 and the load. */
   const loadOnly = $derived(kgOnly(type))
@@ -89,7 +98,7 @@
   aria-label={`${label}, ${status ? status.toLowerCase() : draft ? 'not confirmed' : what}`}
 >
   <header class="card-head">
-    <!-- The same title everywhere, also inside the add box (the accessible name stays full). -->
+    <!-- The overline title; in the add box, the picked category (the accessible name stays full). -->
     <p class="title kind">
       {kind}
       {#if status}<span class="status">{status}</span>{/if}
@@ -182,7 +191,8 @@
     {/if}
   {/if}
 
-  {#if primary || earlier || later}
+  {#if primary || earlier || later || oncancel}
+    <div class="footer">
     <!-- Earlier day on the left, later day on the right, like the calendar. -->
     <div class="actions" class:moves-only={!primary}>
       {#if earlier}
@@ -200,6 +210,18 @@
           <Icon name="chevron-right" />
         </button>
       {/if}
+    </div>
+    {#if oncancel}
+      <!-- Under the primary button: drops the draft (the accessible name says so). -->
+      <button
+        type="button"
+        class="btn cancel"
+        aria-label={`Cancel, discards this ${owner.kind === 'plan' ? 'plan' : 'log'}`}
+        onclick={oncancel}
+      >
+        Cancel
+      </button>
+    {/if}
     </div>
   {/if}
 </article>
@@ -333,6 +355,13 @@
   .where {
     font: var(--font-caption);
     color: var(--color-text-muted);
+  }
+
+  /* The card's buttons: the actions row, then Cancel on a draft in the add box, one button group. */
+  .footer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1-5);
   }
 
   .actions {
