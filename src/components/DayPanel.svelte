@@ -47,6 +47,7 @@
   const shortDayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' })
   const longDayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
   const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const compactFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 
   const sessions = $derived(sessionsOn(iso))
   const plans = $derived(plansOn(iso))
@@ -390,10 +391,18 @@
   {#key iso}
     <div class="inner">
       <header class="head">
-        <div>
-          <p class="eyebrow">{weekdayFmt.format(date)} · Week {isoWeek(iso)}</p>
-          <h2 id="drawer-title">{dateFmt.format(date)}</h2>
-        </div>
+        {#if onstep}
+          <!-- Phone: one short line ("Tue 8 Dec"); the top bar already names month and year. -->
+          <h2 id="drawer-title">
+            <span aria-hidden="true">{compactFmt.format(date)}</span>
+            <span class="sr-only">{weekdayFmt.format(date)} {dateFmt.format(date)}, week {isoWeek(iso)}</span>
+          </h2>
+        {:else}
+          <div>
+            <p class="eyebrow">{weekdayFmt.format(date)} · Week {isoWeek(iso)}</p>
+            <h2 id="drawer-title">{dateFmt.format(date)}</h2>
+          </div>
+        {/if}
         {#if onstep}
           <!-- Phone: step through days without scrolling back up to the month. -->
           <div class="day-nav">
