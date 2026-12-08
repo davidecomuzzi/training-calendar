@@ -8,6 +8,8 @@ html {
   -webkit-text-size-adjust: 100%;
   /* Our own pressed states (:active) replace the grey iOS tap flash. */
   -webkit-tap-highlight-color: transparent;
+  /* No double-tap zoom (quick taps on days and buttons zoomed the page); pinch zoom still works. */
+  touch-action: manipulation;
 }
 
 body {
