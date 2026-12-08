@@ -307,7 +307,7 @@
     {#if selecting}
       <BulkPanel {picked} onundoable={(text, run) => showUndo(run, text)} />
     {:else}
-      <DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} onstep={open} />
+      <DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} compact />
     {/if}
   {:else}
     <main class="phone-year">
