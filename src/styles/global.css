@@ -359,8 +359,16 @@ body {
     scroll-padding-bottom: var(--space-4);
   }
 
+  /*
+   * At least a full screen below the top bar: the page can always scroll the panel up to it,
+   * so a shorter day, tab or draft never pulls the page back down and "Logging" stays put.
+   * lvh (the largest viewport) so Safari's toolbar collapsing never makes it fall short.
+   */
   .panel {
     height: auto;
+    min-height: calc(100lvh - var(--sticky-top, 0px));
+    /* No scroll anchoring: it would shift the page when the tab content above an anchor changes. */
+    overflow-anchor: none;
     border-inline-start: 0;
     border-top: var(--space-px) solid var(--color-border);
   }
