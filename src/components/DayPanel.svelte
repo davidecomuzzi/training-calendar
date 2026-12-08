@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   import { tick } from 'svelte'
   import { addDays, canLog, canPlan, fromISO, isoWeek, todayISO } from '../lib/dates'
   import {
@@ -35,11 +36,11 @@
     iso: string
     /** Report a change that can be undone (shown as a toast with Undo). */
     onundoable?: (text: string, undo: () => void) => void
-    /** Phone: show another day from the header (previous, next, today). */
-    onstep?: (iso: string) => void
+    /** Phone: no visible header (the month grid above shows the day); the title stays for screen readers. */
+    compact?: boolean
   }
 
-  let { iso, onundoable, onstep }: Props = $props()
+  let { iso, onundoable, compact = false }: Props = $props()
 
   let panel: HTMLElement | undefined = $state()
 
@@ -128,7 +129,7 @@
     unfolded[kind] = !unfolded[kind]
     if (!unfolded[kind]) return
     await tick()
-    panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] [role="tab"][aria-selected="true"]`)?.focus()
+    focusTo(panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] [role="tab"][aria-selected="true"]`))
   }
 
   const showPlanned = $derived(plannable || planningPlans.length > 0)
@@ -141,10 +142,8 @@
     const target = ['.result input', '.entry input', '.adds .add', '.climbs input[role="combobox"]', '.btn-primary']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
-    // Phone: bring the draft up under the sticky day header, room for the keyboard below.
-    const reveal = onstep && card ? (card.closest<HTMLElement>('.group-nav') ?? card) : undefined
-    reveal?.scrollIntoView({ block: 'start' })
-    target?.focus({ preventScroll: !!reveal })
+    // Touch screens: no field focus (no keyboard popping up) and no scrolling (focusTo).
+    focusTo(target)
   }
 
   async function focusAddRow(kind: 'plan' | 'session') {
@@ -156,7 +155,7 @@
       panel?.querySelector<HTMLButtonElement>(`.group-nav[data-kind="${kind}"] ${tab}`) ||
       panel?.querySelector<HTMLButtonElement>(`.add-toggle[data-kind="${kind}"]`) ||
       panel?.querySelector<HTMLButtonElement>(`.group-nav ${tab}`)
-    row?.focus()
+    focusTo(row)
   }
 
   /**
@@ -190,7 +189,7 @@
     else removeSession(iso, open.id)
     composing = null
     await tick()
-    panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] .add-btn`)?.focus()
+    focusTo(panel?.querySelector<HTMLElement>(`.group-nav[data-kind="${kind}"] .add-btn`))
   }
 
   /** Confirming in the add box closes it (its tab shows again); the card shows in its section. */
@@ -210,7 +209,7 @@
     const target = ['.btn-primary', '.entry input', '.text-btn']
       .map((q) => card?.querySelector<HTMLElement>(q))
       .find(Boolean)
-    target?.focus()
+    focusTo(target)
   }
 
   function plan(type: ActivityType) {
@@ -400,36 +399,16 @@
 <aside bind:this={panel} class="panel" aria-labelledby="drawer-title">
   {#key iso}
     <div class="inner">
-      <header class="head">
-        <div>
-          <p class="eyebrow">{weekdayFmt.format(date)} · Week {isoWeek(iso)}</p>
-          <h2 id="drawer-title">{dateFmt.format(date)}</h2>
-        </div>
-        {#if onstep}
-          <!-- Phone: step through days without scrolling back up to the month. -->
-          <div class="day-nav">
-            {#if iso !== todayISO()}
-              <button type="button" class="text-btn" onclick={() => onstep(todayISO())}>Today</button>
-            {/if}
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label={`Previous day, ${longDayFmt.format(fromISO(prevDay))}`}
-              onclick={() => onstep(prevDay)}
-            >
-              <Icon name="chevron-left" />
-            </button>
-            <button
-              type="button"
-              class="icon-btn"
-              aria-label={`Next day, ${longDayFmt.format(fromISO(nextDay))}`}
-              onclick={() => onstep(nextDay)}
-            >
-              <Icon name="chevron-right" />
-            </button>
+      {#if compact}
+        <h2 id="drawer-title" class="sr-only">{weekdayFmt.format(date)} {dateFmt.format(date)}, week {isoWeek(iso)}</h2>
+      {:else}
+        <header class="head">
+          <div>
+            <p class="eyebrow">{weekdayFmt.format(date)} · Week {isoWeek(iso)}</p>
+            <h2 id="drawer-title">{dateFmt.format(date)}</h2>
           </div>
-        {/if}
-      </header>
+        </header>
+      {/if}
 
       <div class="body">
         <!-- A day with a training cycle session puts Logging first and folds Planning away below it. -->

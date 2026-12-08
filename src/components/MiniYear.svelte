@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   import { bar, monthSummary, paint } from '../lib/cells'
   import { dayOf, weeksOfMonth } from '../lib/dates'
   import { openPlanTypes, typesOn } from '../lib/store.svelte'
@@ -21,7 +22,7 @@
   let root: HTMLElement | undefined = $state()
 
   export function focusMonth(month: number) {
-    root?.querySelector<HTMLButtonElement>(`[data-month="${month}"]`)?.focus()
+    focusTo(root?.querySelector<HTMLButtonElement>(`[data-month="${month}"]`))
   }
 </script>
 

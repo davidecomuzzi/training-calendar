@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   // Outdoor climbing log editor, over the imported route list (Library): find a route by
   // typing its name, sector or crag, or browse: the crag, then (when it has several) the
   // sector, then its routes. Each climb keeps its route, grade, sector and crag, and how
@@ -65,7 +66,7 @@
     if (!chosen || added.has(routeId)) return
     onadd(routeId)
     chosen = ''
-    picker?.focus()
+    focusTo(picker)
   }
 
   function setCrag(value: string) {

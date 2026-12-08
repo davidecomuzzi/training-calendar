@@ -8,6 +8,8 @@ html {
   -webkit-text-size-adjust: 100%;
   /* Our own pressed states (:active) replace the grey iOS tap flash. */
   -webkit-tap-highlight-color: transparent;
+  /* No double-tap zoom (quick taps on days and buttons zoomed the page); pinch zoom still works. */
+  touch-action: manipulation;
 }
 
 body {
@@ -353,27 +355,28 @@ body {
   }
 }
 
-/* Phone: the day header's Today and day arrows. */
-.panel .day-nav {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  flex: none;
-}
-
 /*
  * sm breakpoint (phone): the panel sits under the month grid in the page's own scroll.
- * Its header sticks under the top bar (--sticky-top, set by the phone shell) once the month scrolls away.
+ * The day panel has no visible header there (the month shows the day); the bulk panel's header sticks
+ * under the top bar (--sticky-top, set by the phone shell) once the month scrolls away.
  */
 @media (max-width: 36rem) {
-  /* A field getting focus scrolls clear of the sticky top bar and day header. */
+  /* A field getting focus scrolls clear of the sticky top bar (and the bulk panel's header). */
   html {
     scroll-padding-top: calc(var(--size-topbar) + env(safe-area-inset-top) + var(--size-day-header));
     scroll-padding-bottom: var(--space-4);
   }
 
+  /*
+   * At least a full screen below the top bar: the page can always scroll the panel up to it,
+   * so a shorter day, tab or draft never pulls the page back down and "Logging" stays put.
+   * lvh (the largest viewport) so Safari's toolbar collapsing never makes it fall short.
+   */
   .panel {
     height: auto;
+    min-height: calc(100lvh - var(--sticky-top, 0px));
+    /* No scroll anchoring: it would shift the page when the tab content above an anchor changes. */
+    overflow-anchor: none;
     border-inline-start: 0;
     border-top: var(--space-px) solid var(--color-border);
   }
@@ -387,7 +390,7 @@ body {
     background: var(--color-surface);
   }
 
-  /* A compact sticky bar: the date one step smaller, so it stays on one line beside Today and the arrows. */
+  /* A compact sticky bar: the title one step smaller, on one line. */
   .panel h2 {
     font: var(--font-heading);
     letter-spacing: normal;
@@ -400,7 +403,7 @@ body {
   }
 }
 
-/* The add box (GroupNav), with no box of its own: the group tabs over its categories, or Back over a draft being written. */
+/* The add box (GroupNav), with no box of its own: the group tabs over its categories, or a draft being written (Back sits above the section title). */
 .panel .add-block {
   display: flex;
   flex-direction: column;
@@ -573,5 +576,24 @@ body {
 
   dialog.page-sheet[open] .foot {
     padding: var(--gap-item) var(--inset-card);
+  }
+}
+
+/*
+ * Touch-only screens: no focus rings. A tap already shows what was touched (pressed state, keyboard,
+ * caret), and focus moved by the app (a new draft's first field, a dialog) drew rings nobody asked for.
+ * Mouse and keyboard keep every ring; !important outranks the components' scoped focus rules.
+ */
+@media (hover: none) and (pointer: coarse) {
+  :focus-visible,
+  .style:has(input:focus-visible),
+  .focus-option:has(input:focus-visible),
+  input:focus-visible ~ ul .option.active {
+    outline: none !important;
+  }
+
+  input:not([aria-invalid='true']):focus-visible,
+  select:focus-visible {
+    border-color: var(--color-border-strong) !important;
   }
 }

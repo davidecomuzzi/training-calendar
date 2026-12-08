@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   import { tick } from 'svelte'
   import { GROUPS, kgOnly, type Activity, type ActivityType, type CategoryId } from '../lib/activities'
   import { fromISO } from '../lib/dates'
@@ -49,8 +50,8 @@
   async function setEditing(type: ActivityType, on: boolean) {
     editing = on ? [...editing, type] : editing.filter((t) => t !== type)
     await tick()
-    if (on) dialog?.querySelector<HTMLInputElement>(`[data-group="${type}"] input`)?.focus()
-    else dialog?.querySelector<HTMLButtonElement>(`#edit-${type}`)?.focus()
+    if (on) focusTo(dialog?.querySelector<HTMLInputElement>(`[data-group="${type}"] input`))
+    else focusTo(dialog?.querySelector<HTMLButtonElement>(`#edit-${type}`))
   }
 
   function valuesOf(x: { sets: number; reps: number; weight: number | null }): string {
@@ -67,20 +68,20 @@
     e.preventDefault()
     tab = categories[to].id
     await tick()
-    dialog?.querySelector<HTMLElement>(`#library-tab-${tab}`)?.focus()
+    focusTo(dialog?.querySelector<HTMLElement>(`#library-tab-${tab}`))
   }
 
   async function add(type: ActivityType) {
     if (!editing.includes(type)) editing = [...editing, type]
     const id = addExercise(type)
     await tick()
-    dialog?.querySelector<HTMLInputElement>(`#exercise-name-${id}`)?.focus()
+    focusTo(dialog?.querySelector<HTMLInputElement>(`#exercise-name-${id}`))
   }
 
   async function remove(id: string, type: ActivityType) {
     removeExercise(id)
     await tick()
-    dialog?.querySelector<HTMLButtonElement>(`#add-${type}, #edit-${type}`)?.focus()
+    focusTo(dialog?.querySelector<HTMLButtonElement>(`#add-${type}, #edit-${type}`))
   }
 
   function onBackdropClick(e: MouseEvent) {

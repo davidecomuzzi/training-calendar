@@ -8,6 +8,7 @@
    */
   import { tick, type Snippet } from 'svelte'
   import { GROUPS, type GroupId } from '../lib/activities'
+  import { focusTo } from '../lib/focus'
 
   interface Props {
     kind: 'plan' | 'session'
@@ -40,7 +41,7 @@
     e.preventDefault()
     onselect(GROUPS[to].id)
     await tick()
-    root?.querySelector<HTMLElement>(`#${CSS.escape(tabId(GROUPS[to].id))}`)?.focus()
+    focusTo(root?.querySelector<HTMLElement>(`#${CSS.escape(tabId(GROUPS[to].id))}`))
   }
 </script>
 

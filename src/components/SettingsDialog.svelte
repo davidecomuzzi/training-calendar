@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTo } from '../lib/focus'
   // Settings, from the gear in the header (desktop) or the More sheet (phone): sections
   // of rows, each a title and description with its action on the right. Data: backup
   // and sync (opens the Backup dialog). Outdoor climbing: the route list, imported
@@ -71,7 +72,7 @@
     imported = { text: `Imported ${routesText(pending.routes)}.`, previous }
     pending = null
     await tick()
-    dialog?.querySelector<HTMLButtonElement>('#routes-undo')?.focus()
+    focusTo(dialog?.querySelector<HTMLButtonElement>('#routes-undo'))
   }
 
   function undoImport() {
