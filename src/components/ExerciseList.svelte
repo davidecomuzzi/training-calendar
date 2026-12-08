@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte'
-  import { GROUP_OF, kgOnly, perHand, type ActivityType } from '../lib/activities'
+  import { GROUP_OF, handsByDefault, kgOnly, perHand, type ActivityType } from '../lib/activities'
   import {
     arrowKg,
     assessedLoad,
@@ -70,6 +70,13 @@
    */
   const stacked = $derived(editable && !!type && perHand(type))
   const rated = $derived(stacked && !planned && !loadOnly)
+
+  /**
+   * Finger assessments test both hands: no Per hand switch, and the exercise name is a
+   * subheading (under the card's overline). A 1 rep max puts "1 rep max (1 × 1)" under
+   * the name and the Left and Right loads side by side.
+   */
+  const assessing = $derived(!!type && handsByDefault(type))
 
   /** Value rows of a stacked entry: one for both hands, or one per hand. */
   function rowsOf(e: ExerciseEntry): { hand?: Hand; reps: number; weight: number | null; rpe?: number }[] {
@@ -269,11 +276,15 @@
         {@const test = assessmentOf(g)}
         <li class="entry stacked">
           <div class="title-row">
-            <span class="name">{name}</span>
+            <span class="title">
+              <span class="name" class:test-name={assessing}>{name}</span>
+              {#if loadOnly}<span class="subtitle">1 rep max (1 × 1)</span>{/if}
+            </span>
             <button type="button" class="icon-btn small remove" aria-label={`Remove ${name} ${context}`} onclick={() => remove(g)}>
               <Icon name="trash" />
             </button>
           </div>
+          {#if !assessing}
           <button
             type="button"
             class="hand-toggle"
@@ -285,6 +296,7 @@
             <span class="switch-label">Per hand</span>
             <span class="track" aria-hidden="true"><span class="knob"></span></span>
           </button>
+          {/if}
           {#each g.entries as e, i (e.id)}
             {@const label = groupName(name, g, i)}
             <div class="set-group" data-entry={e.id}>
@@ -302,16 +314,37 @@
                   </button>
                 </div>
               {/if}
+              {#if loadOnly}
+                <!-- A 1 rep max: one load per hand, Left and Right side by side, each named above its field. -->
+                <div class="loads">
+                  {#each rowsOf(e) as row (row.hand ?? 'both')}
+                    <div class="load">
+                      <span class="load-label" aria-hidden="true">{row.hand ? HAND_LABEL[row.hand] : 'Both hands'}</span>
+                      <span class="load-field">
+                        <input
+                          type="text"
+                          class="kg"
+                          inputmode="decimal"
+                          autocomplete="off"
+                          placeholder="–"
+                          aria-label={fieldLabel(label, row.hand, '1 rep max in kg')}
+                          aria-describedby={describedBy}
+                          value={row.weight ?? ''}
+                          aria-invalid={bad[key(e, 'kg', row.hand)] || undefined}
+                          oninput={(ev) => setWeight(e, row.hand, ev.currentTarget.value)}
+                          onkeydown={(ev) => stepWeight(ev, e, row.hand)}
+                        />
+                        <span class="unit" aria-hidden="true">kg</span>
+                      </span>
+                    </div>
+                  {/each}
+                </div>
+              {:else}
               <div class="rows">
                 {#each rowsOf(e) as row (row.hand ?? 'both')}
                   {@const share = shareOf(test, row.weight, row.hand)}
                   {@const shareId = share !== undefined && `share-${e.id}-${row.hand ?? 'both'}`}
                   <div class="value-row" class:has-share={share !== undefined}>
-                    {#if loadOnly}
-                      <!-- A 1 rep max: sets and reps are fixed, so they are shown, not edited. -->
-                      <span class="max-label">1 rep max</span>
-                      <span class="unit fixed">1 × 1</span>
-                    {:else}
                       <input
                         type="number"
                         class="short"
@@ -335,7 +368,6 @@
                         value={row.reps}
                         oninput={(ev) => set(e, row.hand, 'reps', ev.currentTarget.value, 999)}
                       />
-                    {/if}
                     <span class="field">
                       <input
                         type="text"
@@ -343,7 +375,7 @@
                         inputmode="decimal"
                         autocomplete="off"
                         placeholder="–"
-                        aria-label={fieldLabel(label, row.hand, loadOnly ? '1 rep max in kg' : 'weight in kg')}
+                        aria-label={fieldLabel(label, row.hand, 'weight in kg')}
                         aria-describedby={describe(describedBy, shareId)}
                         value={row.weight ?? ''}
                         aria-invalid={bad[key(e, 'kg', row.hand)] || undefined}
@@ -380,6 +412,7 @@
                   </div>
                 {/each}
               </div>
+              {/if}
             </div>
           {/each}
           {@render addGroupButton(g, name)}
@@ -577,9 +610,6 @@
     gap: var(--space-1-5);
   }
 
-  .title-row .name {
-    flex: 1;
-  }
 
   /* Finger exercises: each in its own box (border, raised surface), stacked with a small gap. */
   .stack {
@@ -689,14 +719,52 @@
     color: var(--color-text-muted);
   }
 
-  /* 1 rep max: the name of the value, then the fixed 1 × 1 before the kg field. */
-  .max-label {
-    font: var(--font-label);
-    flex: none;
+  /* Finger assessments: the exercise name one step up, a subheading under the card's overline. */
+  .title {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-0-5);
+    min-width: 0;
   }
 
-  .unit.fixed {
-    margin-inline: var(--space-1) var(--space-2);
+  .name.test-name {
+    font: var(--font-subheading);
+  }
+
+  /* "1 rep max (1 × 1)": what is entered, under the name. */
+  .subtitle {
+    font: var(--font-caption);
+    color: var(--color-text-muted);
+  }
+
+  /* 1 rep max: Left and Right side by side, each label above its field. */
+  .loads {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gap-item) var(--gap-group);
+  }
+
+  .load {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .load-label {
+    font: var(--font-caption);
+    font-weight: var(--weight-semibold);
+    color: var(--color-text);
+  }
+
+  .load-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .load input.kg {
+    width: var(--size-num-input);
   }
 
   /* "L" / "R" after the kg, a little apart from its unit and in the text colour so it reads as the hand. */
