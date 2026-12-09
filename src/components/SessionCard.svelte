@@ -19,6 +19,7 @@
     updateEntry,
     type EntryOwner,
   } from '../lib/store.svelte'
+  import { todayISO } from '../lib/dates'
   import { groupEntries, HAND_LABEL, valueLines } from '../lib/exercises'
   import { climbsByCrag, styleText } from '../lib/routes'
   import ClimbList from './ClimbList.svelte'
@@ -127,6 +128,7 @@
         context={what}
         before={owner.iso}
         planned={owner.kind === 'plan'}
+        live={owner.kind === 'session' && owner.iso === todayISO()}
         onadd={(x) => addEntry(owner, x)}
         onupdate={(id, patch) => updateEntry(owner, id, patch)}
         onremove={(id) => removeEntry(owner, id)}

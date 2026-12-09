@@ -120,6 +120,18 @@ export function progresses(type: ActivityType): boolean {
   return type === 'strength' || type === 'cond-strength'
 }
 
+/**
+ * Rest between sets in seconds: the countdown that starts when a set is ticked off on
+ * today's log. Finger training 3 minutes, conditioning strength 2, volume 1; assessments
+ * rest like the activity they test.
+ */
+export function restSeconds(type: ActivityType): number {
+  const own = libraryType(type)
+  if (own === 'cond-strength') return 120
+  if (own === 'cond-endurance') return 60
+  return 180
+}
+
 /** Finger strength assessments record only the load: one set of one rep, kg entered. */
 export function kgOnly(type: ActivityType): boolean {
   return type === 'assess-strength'

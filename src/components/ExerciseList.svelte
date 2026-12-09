@@ -1,7 +1,7 @@
 <script lang="ts">
   import { focusTo } from '../lib/focus'
   import { tick } from 'svelte'
-  import { GROUP_OF, handsByDefault, kgOnly, perHand, type ActivityType } from '../lib/activities'
+  import { GROUP_OF, handsByDefault, kgOnly, perHand, restSeconds, type ActivityType } from '../lib/activities'
   import {
     arrowKg,
     assessedLoad,
@@ -24,7 +24,9 @@
     type ExerciseEntry,
     type Hand,
   } from '../lib/exercises'
+  import { clockText, durationText } from '../lib/sets-done'
   import { entryName, exerciseType, lastEntriesBefore, latestAssessment } from '../lib/store.svelte'
+  import { restLeft, setsDone, stopRest, toggleDone } from '../lib/workout.svelte'
   import Icon from './Icon.svelte'
 
   interface Props {
@@ -46,9 +48,11 @@
     type?: ActivityType
     /** Plans: show how much a weight is above the last one used ("+1 kg"). */
     planned?: boolean
+    /** Today's draft log: each set group shows its sets to tick off while training, with a rest countdown. */
+    live?: boolean
   }
 
-  let { entries, options, context, onadd, onupdate, onremove, onaddgroup, before, type, planned = false }: Props = $props()
+  let { entries, options, context, onadd, onupdate, onremove, onaddgroup, before, type, planned = false, live = false }: Props = $props()
 
   const editable = $derived(!!onupdate)
 
@@ -79,6 +83,16 @@
    * the name and the Left and Right loads side by side.
    */
   const assessing = $derived(!!type && handsByDefault(type))
+
+  /**
+   * Training today: a row of set buttons under each set group's values (tap one when it is
+   * done) and a countdown of the rest, started by each tick. Not on a 1 rep max (one lift).
+   */
+  const tracking = $derived(live && stacked && !planned && !loadOnly)
+  const rest = $derived(type ? restSeconds(type) : 0)
+
+  /** Set indexes 0 to sets − 1. */
+  const setIndexes = (sets: number) => Array.from({ length: sets }, (_, i) => i)
 
   /** Value rows of a stacked entry: one for both hands, or one per hand. */
   function rowsOf(e: ExerciseEntry): { hand?: Hand; reps: number; weight: number | null; rpe?: number }[] {
@@ -251,6 +265,51 @@
   {/if}
 {/snippet}
 
+{#snippet tracker(e: ExerciseEntry, label: string)}
+  {@const done = setsDone(e.id)}
+  {@const left = restLeft(e.id)}
+  <!-- One button per set, filled once done; the rest countdown at the row's end. -->
+  <div class="tracker">
+    <div class="set-buttons" role="group" aria-label={`${label} sets done today`}>
+      {#each setIndexes(e.sets) as i (i)}
+        <button
+          type="button"
+          class="set-button"
+          aria-pressed={done.includes(i)}
+          aria-label={`Set ${i + 1} of ${e.sets}`}
+          onclick={() => toggleDone(e.id, i, rest)}
+        >
+          {i + 1}
+        </button>
+      {/each}
+    </div>
+    {#if left === undefined}
+      <span class="rest idle">
+        <Icon name="timer" />
+        <span class="sr-only">Rest after each set:</span>
+        <span aria-hidden="true">{clockText(rest)}</span>
+        <span class="sr-only">{durationText(rest)}</span>
+      </span>
+    {:else if left > 0}
+      <button
+        type="button"
+        class="rest running"
+        aria-label={`Stop the rest timer, ${durationText(left)} left`}
+        onclick={() => stopRest(e.id)}
+      >
+        <Icon name="timer" />
+        {clockText(left)}
+      </button>
+    {:else}
+      <button type="button" class="rest over" aria-label="Rest over, clear the timer" onclick={() => stopRest(e.id)}>
+        <Icon name="timer" />
+        Go
+      </button>
+    {/if}
+    <span class="sr-only" aria-live="polite">{left === 0 ? `${label}: rest over` : ''}</span>
+  </div>
+{/snippet}
+
 <div class="exercises" bind:this={root}>
   {#if entries.length && !editable}
     <ul>
@@ -416,6 +475,9 @@
                   </div>
                 {/each}
               </div>
+              {#if tracking && e.sets > 0}
+                {@render tracker(e, label)}
+              {/if}
               {/if}
             </div>
           {/each}
@@ -785,6 +847,118 @@
   .hand-toggle:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+
+  /* Sets to tick off, then the rest countdown pushed to the row's end; sets wrap on a long list. */
+  .tracker {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-block-start: var(--space-2);
+  }
+
+  .set-buttons {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1-5);
+  }
+
+  /* A round button per set: outlined while to do, filled in the activity colour once done. */
+  .set-button {
+    font: var(--font-label);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--size-control-sm);
+    height: var(--size-control-sm);
+    padding: 0;
+    border: var(--space-px) solid var(--color-border-strong);
+    border-radius: var(--radius-full);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition:
+      background var(--dur-fast) var(--ease-standard),
+      border-color var(--dur-fast) var(--ease-standard);
+  }
+
+  .set-button[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--color-on-activity);
+  }
+
+  @media (hover: hover) {
+    .set-button:hover {
+      border-color: var(--color-text-muted);
+      background: var(--color-control-hover);
+    }
+
+    .set-button[aria-pressed='true']:hover {
+      border-color: var(--color-text);
+      background: var(--accent);
+    }
+  }
+
+  .set-button:active {
+    background: var(--color-control-pressed);
+  }
+
+  .set-button[aria-pressed='true']:active {
+    opacity: 0.8;
+  }
+
+  .set-button:focus-visible,
+  .rest:focus-visible {
+    outline: var(--size-focus-ring) solid var(--color-focus-ring);
+    outline-offset: var(--space-0-5);
+  }
+
+  .set-button:disabled,
+  button.rest:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* The countdown: the rest length, quiet, until a set starts it; tap to stop it. */
+  .rest {
+    font: var(--font-label);
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: var(--size-control-sm);
+    padding: 0 var(--space-1-5);
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .rest.idle {
+    color: var(--color-text-muted);
+  }
+
+  .rest.over {
+    color: var(--color-success);
+  }
+
+  button.rest {
+    cursor: pointer;
+  }
+
+  @media (hover: hover) {
+    button.rest:hover {
+      background: var(--color-control-hover);
+    }
+  }
+
+  button.rest:active {
+    background: var(--color-control-pressed);
   }
 
   /* Remove stays quiet until pointed at or focused. */
