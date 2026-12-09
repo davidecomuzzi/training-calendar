@@ -1,13 +1,16 @@
 // All app data and every action that changes it. Components never touch
 // localStorage directly; each action saves after it mutates.
 
-import { ACTIVITY_TYPES, GROUP_OF, handsByDefault, hasRoutes, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, type ActivityType } from './activities'
+import { ACTIVITY_TYPES, GROUP_OF, handsByDefault, hasRoutes, kgOnly, LEGACY_TYPES, libraryType, orderTypes, PLAN_STEP_KG, progresses, restSeconds, type ActivityType } from './activities'
 import {
   copyEntries,
   entryFrom,
+  isRest,
   isRpe,
   mapWeights,
   mirrorWeaker,
+  REST_MAX,
+  REST_MIN,
   splitHands,
   withoutRpe,
   type EntryPatch,
@@ -65,7 +68,7 @@ interface Data {
 }
 
 const STORAGE_KEY = 'training-calendar.v1'
-const VERSION = 11
+const VERSION = 12
 
 /** Conditioning exercises: pull-ups and biceps curls for strength, wrist twists for endurance (added in version 6). */
 const CONDITIONING_SEED: Omit<Exercise, 'id'>[] = [
@@ -101,6 +104,14 @@ function isExercise(x: unknown): x is Exercise {
     isCount(x.reps, 999) &&
     isWeight(x.weight)
   )
+}
+
+/** The exercise without a rest length that is not a valid one. */
+function validRest(x: Exercise): Exercise {
+  if (x.rest === undefined || isRest(x.rest)) return x
+  const out = { ...x }
+  delete out.rest
+  return out
 }
 
 const isOptionalRpe = (n: unknown) => n === undefined || isRpe(n)
@@ -294,6 +305,7 @@ function seedLibrary(): Exercise[] {
  * Version 9 adds optional `rpe` and `hands` (per hand reps, kg, RPE) on exercise entries; older files load as they are.
  * Version 10 adds the imported route list (`routes`, empty in older files) and `crag` / `climbs` on outdoor climbing logs.
  * Version 11 adds optional `style` (onsight, redpoint, try) and `tries` on climbs; older files load as they are.
+ * Version 12 adds an optional `rest` (seconds between sets) on library exercises; older files load as they are.
  */
 function load(): Data {
   try {
@@ -320,7 +332,7 @@ interface Saved {
 
 /** Data from a saved file of any version up to this one, migrated and with invalid items dropped. */
 function fromSaved(parsed: Saved): Data {
-  const library = Array.isArray(parsed.library) ? parsed.library.map(upgradeType).filter(isExercise) : seedLibrary()
+  const library = Array.isArray(parsed.library) ? parsed.library.map(upgradeType).filter(isExercise).map(validRest) : seedLibrary()
   // Before version 6 there were no conditioning exercises: add the starting ones that are missing.
   if ((parsed.version ?? 0) < 6 && Array.isArray(parsed.library)) {
     for (const x of CONDITIONING_SEED) {
@@ -848,6 +860,24 @@ export function updateExercise(id: string, patch: Partial<Omit<Exercise, 'id' | 
   const x = log.library.find((e) => e.id === id)
   if (!x) return
   Object.assign(x, patch)
+  save()
+}
+
+/** Rest between sets of a library exercise: its own, or the activity's default. */
+export function restOf(exerciseId: string, type: ActivityType): number {
+  return log.library.find((x) => x.id === exerciseId)?.rest ?? restSeconds(type)
+}
+
+/** The exercise is still in the library (so its rest length can be changed). */
+export function inLibrary(exerciseId: string): boolean {
+  return log.library.some((x) => x.id === exerciseId)
+}
+
+/** Sets a library exercise's rest between sets (seconds, kept within bounds). */
+export function setRest(exerciseId: string, seconds: number) {
+  const x = log.library.find((e) => e.id === exerciseId)
+  if (!x) return
+  x.rest = Math.min(REST_MAX, Math.max(REST_MIN, Math.round(seconds)))
   save()
 }
 

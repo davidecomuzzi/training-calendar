@@ -1,7 +1,7 @@
 <script lang="ts">
   import { focusTo } from '../lib/focus'
   import { tick } from 'svelte'
-  import { GROUP_OF, handsByDefault, kgOnly, perHand, restSeconds, type ActivityType } from '../lib/activities'
+  import { GROUP_OF, handsByDefault, kgOnly, perHand, type ActivityType } from '../lib/activities'
   import {
     arrowKg,
     assessedLoad,
@@ -15,8 +15,12 @@
     parseKg,
     parseRpe,
     percentOf,
+    REST_MAX,
+    REST_MIN,
+    REST_STEP,
     setHand,
     splitHands,
+    stepRest,
     valuesText,
     type EntryGroup,
     type EntryPatch,
@@ -25,7 +29,7 @@
     type Hand,
   } from '../lib/exercises'
   import { clockText, durationText } from '../lib/sets-done'
-  import { entryName, exerciseType, lastEntriesBefore, latestAssessment } from '../lib/store.svelte'
+  import { entryName, exerciseType, inLibrary, lastEntriesBefore, latestAssessment, restOf, setRest } from '../lib/store.svelte'
   import { restLeft, setsDone, stopRest, toggleDone } from '../lib/workout.svelte'
   import Icon from './Icon.svelte'
 
@@ -48,7 +52,7 @@
     type?: ActivityType
     /** Plans: show how much a weight is above the last one used ("+1 kg"). */
     planned?: boolean
-    /** Today's draft log: each set group shows its sets to tick off while training, with a rest countdown. */
+    /** Today's draft log: each exercise ends with an accordion of its sets to tick off while training and a rest countdown. */
     live?: boolean
   }
 
@@ -85,11 +89,28 @@
   const assessing = $derived(!!type && handsByDefault(type))
 
   /**
-   * Training today: a row of set buttons under each set group's values (tap one when it is
-   * done) and a countdown of the rest, started by each tick. Not on a 1 rep max (one lift).
+   * Training today: at the bottom of each exercise box, an accordion with a row of set
+   * buttons per set group (tap one when it is done), the rest length to change, and the rest
+   * countdown, started by each tick. Not on a 1 rep max (one lift).
    */
   const tracking = $derived(live && stacked && !planned && !loadOnly)
-  const rest = $derived(type ? restSeconds(type) : 0)
+
+  /** The exercise's rest countdown is kept under its first set group's id. */
+  const restKey = (g: EntryGroup) => g.entries[0].id
+
+  /** Sets ticked and sets in all, over the exercise's set groups. */
+  function progressOf(g: EntryGroup): { done: number; total: number } {
+    let done = 0
+    let total = 0
+    for (const e of g.entries) {
+      done += setsDone(e.id).filter((i) => i < e.sets).length
+      total += e.sets
+    }
+    return { done, total }
+  }
+
+  /** Accordions the user opened or closed, by exercise; otherwise open once a set is ticked. */
+  let opened = $state<Record<string, boolean>>({})
 
   /** Set indexes 0 to sets − 1. */
   const setIndexes = (sets: number) => Array.from({ length: sets }, (_, i) => i)
@@ -265,49 +286,102 @@
   {/if}
 {/snippet}
 
-{#snippet tracker(e: ExerciseEntry, label: string)}
-  {@const done = setsDone(e.id)}
-  {@const left = restLeft(e.id)}
-  <!-- One button per set, filled once done; the rest countdown at the row's end. -->
-  <div class="tracker">
-    <div class="set-buttons" role="group" aria-label={`${label} sets done today`}>
-      {#each setIndexes(e.sets) as i (i)}
-        <button
-          type="button"
-          class="set-button"
-          aria-pressed={done.includes(i)}
-          aria-label={`Set ${i + 1} of ${e.sets}`}
-          onclick={() => toggleDone(e.id, i, rest)}
-        >
-          {i + 1}
-        </button>
-      {/each}
-    </div>
-    {#if left === undefined}
-      <span class="rest idle">
-        <Icon name="timer" />
-        <span class="sr-only">Rest after each set:</span>
-        <span aria-hidden="true">{clockText(rest)}</span>
-        <span class="sr-only">{durationText(rest)}</span>
+{#snippet countdown(left: number | undefined, key: string, name: string)}
+  {#if left !== undefined && left > 0}
+    <button type="button" class="rest running" aria-label={`Stop the rest timer, ${durationText(left)} left`} onclick={() => stopRest(key)}>
+      <Icon name="timer" />
+      {clockText(left)}
+    </button>
+  {:else if left === 0}
+    <button type="button" class="rest over" aria-label="Rest over, clear the timer" onclick={() => stopRest(key)}>
+      <Icon name="timer" />
+      Go
+    </button>
+  {/if}
+  <span class="sr-only" aria-live="polite">{left === 0 ? `${name}: rest over` : ''}</span>
+{/snippet}
+
+{#snippet workout(g: EntryGroup, name: string)}
+  {@const key = restKey(g)}
+  {@const left = restLeft(key)}
+  {@const progress = progressOf(g)}
+  {@const rest = restOf(g.exerciseId, type!)}
+  {@const own = inLibrary(g.exerciseId)}
+  {@const several = g.entries.length > 1}
+  <details
+    class="workout"
+    open={opened[g.exerciseId] ?? progress.done > 0}
+    ontoggle={(ev) => (opened[g.exerciseId] = ev.currentTarget.open)}
+  >
+    <summary>
+      <Icon name="chevron-down" />
+      <span class="workout-title">Sets and rest</span>
+      <!-- Closed: how far along, and the countdown, so it can be followed without opening. -->
+      <span class="workout-status">
+        {#if left !== undefined && left > 0}
+          <span class="status-time"><Icon name="timer" />{clockText(left)}</span>
+        {:else if left === 0}
+          <span class="status-go"><Icon name="timer" />Go</span>
+        {:else if progress.done}
+          {progress.done}/{progress.total}
+        {/if}
       </span>
-    {:else if left > 0}
-      <button
-        type="button"
-        class="rest running"
-        aria-label={`Stop the rest timer, ${durationText(left)} left`}
-        onclick={() => stopRest(e.id)}
-      >
-        <Icon name="timer" />
-        {clockText(left)}
-      </button>
-    {:else}
-      <button type="button" class="rest over" aria-label="Rest over, clear the timer" onclick={() => stopRest(e.id)}>
-        <Icon name="timer" />
-        Go
-      </button>
-    {/if}
-    <span class="sr-only" aria-live="polite">{left === 0 ? `${label}: rest over` : ''}</span>
-  </div>
+    </summary>
+    <div class="workout-body">
+      {#each g.entries as e, i (e.id)}
+        {#if e.sets > 0}
+          {@const done = setsDone(e.id)}
+          {@const label = groupName(name, g, i)}
+          <div class="set-row">
+            {#if several}<span class="group-label">Set group {i + 1}</span>{/if}
+            <!-- One round button per set, filled once done. -->
+            <div class="set-buttons" role="group" aria-label={`${label} sets done today`}>
+              {#each setIndexes(e.sets) as n (n)}
+                <button
+                  type="button"
+                  class="set-button"
+                  aria-pressed={done.includes(n)}
+                  aria-label={`Set ${n + 1} of ${e.sets}`}
+                  onclick={() => toggleDone(e.id, n, key, rest)}
+                >
+                  {n + 1}
+                </button>
+              {/each}
+            </div>
+          </div>
+        {/if}
+      {/each}
+      <!-- The rest length (− 3:00 +), saved on the library exercise, then the countdown. -->
+      <div class="rest-row">
+        <div class="stepper" role="group" aria-label={`Rest between sets of ${name}`}>
+          <span class="rest-label" aria-hidden="true">Rest</span>
+          <button
+            type="button"
+            class="icon-btn small"
+            aria-label={`${REST_STEP} seconds less rest`}
+            disabled={!own || rest <= REST_MIN}
+            onclick={() => setRest(g.exerciseId, stepRest(rest, -1))}
+          >
+            <Icon name="minus" />
+          </button>
+          <output class="rest-value" aria-live="polite">
+            <span aria-hidden="true">{clockText(rest)}</span>
+            <span class="sr-only">{durationText(rest)}</span>
+          </output>
+          <button
+            type="button"
+            class="icon-btn small"
+            aria-label={`${REST_STEP} seconds more rest`}
+            disabled={!own || rest >= REST_MAX}
+            onclick={() => setRest(g.exerciseId, stepRest(rest, 1))}
+          >
+            <Icon name="plus" />
+          </button>
+        </div>
+        {@render countdown(left, key, name)}
+      </div>
+    </div>
+  </details>
 {/snippet}
 
 <div class="exercises" bind:this={root}>
@@ -475,13 +549,13 @@
                   </div>
                 {/each}
               </div>
-              {#if tracking && e.sets > 0}
-                {@render tracker(e, label)}
-              {/if}
               {/if}
             </div>
           {/each}
           {@render addGroupButton(g, name)}
+          {#if tracking}
+            {@render workout(g, name)}
+          {/if}
         </li>
       {/each}
     </ul>
@@ -849,19 +923,135 @@
     cursor: not-allowed;
   }
 
-  /* Sets to tick off, then the rest countdown pushed to the row's end; sets wrap on a long list. */
-  .tracker {
+  /*
+   * "Sets and rest": an accordion closing the exercise box, a hairline above it. The summary
+   * runs edge to edge as the tap target; the chevron turns when open.
+   */
+  .workout {
+    margin-inline: calc(-1 * var(--gap-item));
+    margin-block-end: calc(-1 * var(--inset-card));
+    border-block-start: var(--space-px) solid var(--color-border);
+  }
+
+  summary {
+    font: var(--font-label);
     display: flex;
     align-items: center;
-    gap: var(--space-2);
-    margin-block-start: var(--space-2);
+    gap: var(--space-1-5);
+    min-height: var(--size-control);
+    padding: 0 var(--gap-item);
+    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    color: var(--color-text);
+    list-style: none;
+    cursor: pointer;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary > :global(.icon) {
+    color: var(--color-text-muted);
+    transform: rotate(-90deg);
+    transition: transform var(--dur-fast) var(--ease-standard);
+  }
+
+  .workout[open] summary > :global(.icon) {
+    transform: none;
+  }
+
+  .workout[open] summary {
+    border-radius: 0;
+  }
+
+  @media (hover: hover) {
+    summary:hover {
+      background: var(--color-control-hover);
+    }
+  }
+
+  summary:active {
+    background: var(--color-control-pressed);
+  }
+
+  summary:focus-visible {
+    outline: var(--size-focus-ring) solid var(--color-focus-ring);
+    outline-offset: calc(-1 * var(--size-focus-ring));
+  }
+
+  .workout-title {
+    flex: 1;
+  }
+
+  /* Progress or the countdown at the summary's end, only while closed (open, the body shows them). */
+  .workout-status {
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .workout[open] .workout-status {
+    display: none;
+  }
+
+  .status-time,
+  .status-go {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-text);
+  }
+
+  .status-go {
+    color: var(--color-success);
+  }
+
+  .workout-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--gap-item) var(--inset-card);
+  }
+
+  .set-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
   }
 
   .set-buttons {
-    flex: 1;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1-5);
+  }
+
+  /* Rest length on the left, the countdown at the right. */
+  .rest-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .rest-label {
+    font: var(--font-caption);
+    margin-inline-end: var(--space-1);
+    color: var(--color-text-muted);
+  }
+
+  .rest-value {
+    font: var(--font-label);
+    min-width: var(--size-num-input-narrow);
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
 
   /* A round button per set: outlined while to do, filled in the activity colour once done. */
@@ -937,10 +1127,6 @@
     color: var(--color-text);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-  }
-
-  .rest.idle {
-    color: var(--color-text-muted);
   }
 
   .rest.over {

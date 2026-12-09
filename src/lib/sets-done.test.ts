@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { restSeconds } from './activities'
-import { clockText, durationText, KEEP_MS, readProgress, secondsLeft, toggleSet } from './sets-done'
+import { stepRest } from './exercises'
+import { clockText, durationText, KEEP_MS, readWorkout, secondsLeft, toggleSet } from './sets-done'
 
 describe('toggleSet', () => {
   it('ticks a set, in order', () => {
@@ -35,26 +36,48 @@ describe('clockText and durationText', () => {
   })
 })
 
-describe('readProgress', () => {
+describe('readWorkout', () => {
   const now = 1_000_000_000_000
 
   it('keeps recent records and drops old or malformed ones', () => {
     const raw = {
-      a: { done: [0, 2], restEnd: now + 5000, at: now - 1000 },
-      b: { done: [1], at: now - KEEP_MS - 1 },
-      c: { done: 'x', at: now },
-      d: null,
-      e: { done: [1, -1, 1.5, 'x'], at: now },
+      sets: {
+        a: { done: [0, 2], at: now - 1000 },
+        b: { done: [1], at: now - KEEP_MS - 1 },
+        c: { done: 'x', at: now },
+        d: null,
+        e: { done: [1, -1, 1.5, 'x'], at: now },
+      },
+      rests: {
+        a: { end: now + 5000, at: now },
+        b: { end: now, at: now - KEEP_MS - 1 },
+        c: { end: 'x', at: now },
+      },
     }
-    expect(readProgress(raw, now)).toEqual({
-      a: { done: [0, 2], restEnd: now + 5000, at: now - 1000 },
-      e: { done: [1], at: now },
+    expect(readWorkout(raw, now)).toEqual({
+      sets: { a: { done: [0, 2], at: now - 1000 }, e: { done: [1], at: now } },
+      rests: { a: { end: now + 5000, at: now } },
     })
   })
 
   it('reads nothing from junk', () => {
-    expect(readProgress(null, now)).toEqual({})
-    expect(readProgress('x', now)).toEqual({})
+    expect(readWorkout(null, now)).toEqual({ sets: {}, rests: {} })
+    expect(readWorkout('x', now)).toEqual({ sets: {}, rests: {} })
+    expect(readWorkout({ sets: 3 }, now)).toEqual({ sets: {}, rests: {} })
+  })
+})
+
+describe('stepRest', () => {
+  it('steps 15 seconds within 15 seconds and 10 minutes', () => {
+    expect(stepRest(180, 1)).toBe(195)
+    expect(stepRest(180, -1)).toBe(165)
+    expect(stepRest(15, -1)).toBe(15)
+    expect(stepRest(600, 1)).toBe(600)
+  })
+
+  it('lands on the 15 second grid', () => {
+    expect(stepRest(100, 1)).toBe(105)
+    expect(stepRest(100, -1)).toBe(90)
   })
 })
 

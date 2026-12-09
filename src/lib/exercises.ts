@@ -11,6 +11,24 @@ export interface Exercise {
   reps: number
   /** Load in kg; null when not used. */
   weight: number | null
+  /** Rest between sets in seconds, set from the set tracker; unset: the activity's (`restSeconds`). */
+  rest?: number
+}
+
+/** Rest lengths: 15 seconds to 10 minutes, in 15 second steps. */
+export const REST_STEP = 15
+export const REST_MIN = 15
+export const REST_MAX = 600
+
+/** A valid rest length: whole seconds within `REST_MIN` to `REST_MAX`. */
+export function isRest(n: unknown): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= REST_MIN && n <= REST_MAX
+}
+
+/** One step shorter (-1) or longer (1), onto the 15 second grid and within bounds. */
+export function stepRest(seconds: number, dir: -1 | 1): number {
+  const next = dir > 0 ? Math.floor(seconds / REST_STEP) * REST_STEP + REST_STEP : Math.ceil(seconds / REST_STEP) * REST_STEP - REST_STEP
+  return Math.min(REST_MAX, Math.max(REST_MIN, next))
 }
 
 export type Hand = 'left' | 'right'

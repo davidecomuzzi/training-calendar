@@ -33,6 +33,9 @@ import {
   typesOn,
   updateEntry,
   updateExercise,
+  inLibrary,
+  restOf,
+  setRest,
   type Plan,
   movePlan,
   shiftPlan,
@@ -572,12 +575,42 @@ describe('per hand and RPE', () => {
   })
 })
 
+describe('rest between sets', () => {
+  it('starts at the activity default and keeps the one set, within bounds', () => {
+    const lift = addExercise('strength')
+    expect(inLibrary(lift)).toBe(true)
+    expect(restOf(lift, 'strength')).toBe(180)
+    expect(restOf(lift, 'assess-strength')).toBe(180)
+    setRest(lift, 150)
+    expect(restOf(lift, 'strength')).toBe(150)
+    setRest(lift, 5)
+    expect(restOf(lift, 'strength')).toBe(15)
+    setRest(lift, 3600)
+    expect(restOf(lift, 'strength')).toBe(600)
+    removeExercise(lift)
+    expect(inLibrary(lift)).toBe(false)
+    expect(restOf(lift, 'cond-strength')).toBe(120)
+  })
+
+  it('travels in backups; an invalid one is dropped, the exercise kept', () => {
+    const library = [
+      { id: 'a', name: 'A', type: 'strength', sets: 3, reps: 5, weight: null, rest: 90 },
+      { id: 'b', name: 'B', type: 'strength', sets: 3, reps: 5, weight: null, rest: 2 },
+      { id: 'c', name: 'C', type: 'strength', sets: 3, reps: 5, weight: null },
+    ]
+    const read = readBackup(JSON.stringify({ version: 12, days: {}, plans: {}, library }))
+    if (!('data' in read)) throw new Error(read.error)
+    expect(read.data.library.map((x) => x.rest)).toEqual([90, undefined, undefined])
+    expect(read.data.library.map((x) => x.id)).toEqual(['a', 'b', 'c'])
+  })
+})
+
 describe('backup', () => {
   it('exports everything and restores it, with undo', () => {
     addSession('2026-11-02', 'climb-indoor', { notes: 'Backup test' })
     const before = summarize()
     const file = exportData()
-    expect(JSON.parse(file).version).toBe(11)
+    expect(JSON.parse(file).version).toBe(12)
 
     const read = readBackup(file)
     if (!('data' in read)) throw new Error(read.error)
