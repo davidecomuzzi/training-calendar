@@ -375,13 +375,16 @@
   <!-- Section title, then plan cards (drafts; confirmed too on future days), then the add box, folded when there are cards. -->
   <section class="section" aria-labelledby="planning-title">
     <!-- A draft in the add box takes the section over: Back above, its category as the title, the other cards wait. -->
-    {#if composingPlan}
-      <button type="button" class="text-btn back" aria-label="Back, discards this plan" onclick={discard}>
-        <Icon name="arrow-left" />
-        Back
-      </button>
-    {/if}
-    <h3 class="section-title" id="planning-title">{composingPlan ? CATEGORY_LABEL[composingPlan.type] : 'Planning'}</h3>
+    <!-- On phones the head sticks to the top of the screen while its section scrolls (and the tabs under it). -->
+    <div class="section-head">
+      {#if composingPlan}
+        <button type="button" class="text-btn back" aria-label="Back, discards this plan" onclick={discard}>
+          <Icon name="arrow-left" />
+          Back
+        </button>
+      {/if}
+      <h3 class="section-title" id="planning-title">{composingPlan ? CATEGORY_LABEL[composingPlan.type] : 'Planning'}</h3>
+    </div>
     {#if planningPlans.length && !composingPlan}
       <div class="card-list">
         {#each planningPlans as p (p.id)}
@@ -396,7 +399,7 @@
   </section>
 {/snippet}
 
-<aside bind:this={panel} class="panel" aria-labelledby="drawer-title">
+<aside bind:this={panel} class="panel" class:compact aria-labelledby="drawer-title">
   {#key iso}
     <div class="inner">
       {#if compact}
@@ -417,13 +420,15 @@
         {#if showLogged}
           <section class="section" aria-labelledby="logging-title">
             <!-- A draft in the add box takes the section over: Back above, its category as the title, the other cards wait. -->
-            {#if composingSession}
-              <button type="button" class="text-btn back" aria-label="Back, discards this log" onclick={discard}>
-                <Icon name="arrow-left" />
-                Back
-              </button>
-            {/if}
-            <h3 class="section-title" id="logging-title">{composingSession ? CATEGORY_LABEL[composingSession.type] : 'Logging'}</h3>
+            <div class="section-head">
+              {#if composingSession}
+                <button type="button" class="text-btn back" aria-label="Back, discards this log" onclick={discard}>
+                  <Icon name="arrow-left" />
+                  Back
+                </button>
+              {/if}
+              <h3 class="section-title" id="logging-title">{composingSession ? CATEGORY_LABEL[composingSession.type] : 'Logging'}</h3>
+            </div>
             {#if !composingSession}
               {#each plannedItems as item (item.kind === 'plan' ? item.plan.id : item.session.id)}
                 {#if item.kind === 'plan'}

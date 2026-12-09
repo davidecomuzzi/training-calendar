@@ -50,6 +50,8 @@
     <!-- The draft replaces the tabs; its Cancel drops it and brings them back. -->
     {@render children(group.id)}
   {:else}
+    <!-- A bar around the tabs, so the day panel can stick them under its section title on phones. -->
+    <div class="tab-bar">
     <div class="tabs" role="tablist" aria-label={label}>
       {#each GROUPS as g (g.id)}
         {@const selected = g.id === group.id}
@@ -67,6 +69,7 @@
           {g.label}
         </button>
       {/each}
+    </div>
     </div>
     <div class="tab-panel" id={panelId} role="tabpanel" aria-labelledby={tabId(group.id)}>
       {@render children(group.id)}

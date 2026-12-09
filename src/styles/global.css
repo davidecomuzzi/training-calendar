@@ -288,6 +288,13 @@ body {
   border-top: var(--space-px) solid var(--color-border);
 }
 
+/* A section's head: Back (on a draft) above its title, spaced like the section's items. */
+.panel .section-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-item);
+}
+
 /* Back above a section taken over by a draft: drops the draft. Its arrow lines up with
    the title below; the text button's padding is only for its hover area. */
 .panel .back {
@@ -400,6 +407,36 @@ body {
   .panel .body {
     padding: var(--inset-card) var(--inset-card) var(--gap-section);
     overflow: visible;
+  }
+
+  /*
+   * The day panel under the month: it pushes the top bar away, then each section's head
+   * ("Logging", or Back and the draft's category) sticks to the top of the screen while
+   * its section scrolls, with the Training / Climbing / Assessment tabs stuck under it.
+   * At least a screen plus its top padding high, so the head can always reach the top.
+   */
+  .panel.compact {
+    --section-head: calc(var(--text-lg) * var(--leading-snug) + 2 * var(--space-3));
+    min-height: calc(100lvh + var(--inset-card));
+  }
+
+  /* Padding gives the stuck head room at the screen's edge; the negative margins keep it where it was in the flow. */
+  .panel.compact .section-head {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 3;
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--inset-card));
+    padding: var(--space-3) var(--inset-card);
+    background: var(--color-surface);
+  }
+
+  .panel.compact .tab-bar {
+    position: sticky;
+    top: calc(env(safe-area-inset-top, 0px) + var(--section-head));
+    z-index: 2;
+    margin: 0 calc(-1 * var(--inset-card)) calc(-1 * var(--space-3));
+    padding: 0 var(--inset-card) var(--space-3);
+    background: var(--color-surface);
   }
 }
 

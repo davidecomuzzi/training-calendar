@@ -247,6 +247,8 @@
 {#if phone.current}
 <!-- Phone: a top bar over one month and the day below it, or over the whole year. -->
 <div class="phone" class:selecting>
+  <!-- The top bar sticks only over the month (or year): the day panel pushes it away and its section heads stick instead. -->
+  <div class="phone-top">
   <header class="topbar">
     <button
       type="button"
@@ -305,15 +307,19 @@
         onlongpress={pressDay}
       />
     </main>
+  {:else}
+    <main class="phone-year">
+      <MiniYear {year} {today} current={selected} onmonth={openMonth} />
+    </main>
+  {/if}
+  </div>
+
+  {#if view === 'month'}
     {#if selecting}
       <BulkPanel {picked} onundoable={(text, run) => showUndo(run, text)} />
     {:else}
       <DayPanel iso={selected} onundoable={(text, run) => showUndo(run, text)} compact />
     {/if}
-  {:else}
-    <main class="phone-year">
-      <MiniYear {year} {today} current={selected} onmonth={openMonth} />
-    </main>
   {/if}
 </div>
 {:else}
@@ -532,13 +538,18 @@
     }
   }
 
-  /* Phone shell (below sm). The top bar sticks, padded clear of the Dynamic Island; the day panel's header sticks under it. */
+  /* Phone shell (below sm). The top bar sticks over the month, padded clear of the Dynamic Island; then the day panel's section heads take over (global.css). */
   .phone {
     --sticky-top: calc(var(--size-topbar) + env(safe-area-inset-top));
     display: flex;
     flex-direction: column;
     min-height: 100dvh;
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* While picking days the bar sticks over the whole page, the bulk panel's header under it. */
+  .phone.selecting .phone-top {
+    display: contents;
   }
 
   .topbar {
